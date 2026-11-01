@@ -64,7 +64,8 @@ class AnalyticsService {
       // Initialize PostHog with Manifest V3 compatible settings
       const apiKey = import.meta.env.VITE_POSTHOG_API_KEY;
 
-      if (!apiKey) {
+      // Placeholder values (e.g. copied from an env example) are not real keys.
+      if (!apiKey?.startsWith('phc_')) {
         logger.info('PostHog API key not configured, analytics disabled');
         this.enabled = false;
         return;

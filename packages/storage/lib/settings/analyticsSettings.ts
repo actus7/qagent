@@ -20,9 +20,9 @@ function generateAnonymousUserId(): string {
   return 'anon_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 }
 
-// Default settings - enabled by default as per requirements
+// Default settings - opt-in, so the store privacy declaration ("no data collected") holds
 const DEFAULT_ANALYTICS_SETTINGS: AnalyticsSettingsConfig = {
-  enabled: true,
+  enabled: false,
   anonymousUserId: '',
 };
 

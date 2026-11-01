@@ -238,6 +238,12 @@ describe('capped stores and concurrent defaults', () => {
     expect((await analyticsSettingsStore.getSettings()).anonymousUserId).toBe(settings[0].anonymousUserId);
   });
 
+  it('keeps analytics disabled until the user opts in', async () => {
+    installChromeStorageMock();
+    const { analyticsSettingsStore } = await import('@extension/storage');
+    expect((await analyticsSettingsStore.getSettings()).enabled).toBe(false);
+  });
+
   it('gives a provider saved without createdAt the same deterministic createdAt on every read', async () => {
     installChromeStorageMock();
     await chrome.storage.local.set({ 'llm-api-keys': { providers: { openai: { apiKey: 'key', modelNames: ['m'] } } } });
