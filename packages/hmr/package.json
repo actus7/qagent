@@ -1,7 +1,7 @@
 {
   "name": "@extension/hmr",
   "author": "Alex Schmitt",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "chrome extension - hot module reload/refresh",
   "private": true,
   "sideEffects": true,

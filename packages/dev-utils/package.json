@@ -1,7 +1,7 @@
 {
   "name": "@extension/dev-utils",
   "author": "Alex Schmitt",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "chrome extension - dev utils",
   "private": true,
   "sideEffects": false,

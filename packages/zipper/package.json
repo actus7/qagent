@@ -1,7 +1,7 @@
 {
   "name": "@extension/zipper",
   "author": "Alex Schmitt",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "chrome extension - zipper",
   "private": true,
   "sideEffects": false,
