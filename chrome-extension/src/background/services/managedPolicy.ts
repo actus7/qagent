@@ -11,17 +11,30 @@ import { createLogger } from '../log';
 import { getManagedPolicy, setManagedPolicy } from '../state/managedPolicyState';
 
 const logger = createLogger('background');
+const MANAGED_READ_TIMEOUT_MS = 2000;
+const MANAGED_READ_TIMED_OUT = Symbol('managed-read-timed-out');
 
 /**
  * Reads chrome.storage.managed into the cache. Unmanaged browsers, or a storage error, mean no restrictions.
  */
 export async function loadManagedPolicy(): Promise<ManagedPolicy> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // chrome.storage.managed.get can stay pending forever; then every task would hang before it starts.
+  const timedOut = new Promise<typeof MANAGED_READ_TIMED_OUT>(resolve => {
+    timer = setTimeout(() => resolve(MANAGED_READ_TIMED_OUT), MANAGED_READ_TIMEOUT_MS);
+  });
   try {
-    const raw: unknown = await chrome.storage.managed.get(null);
-    setManagedPolicy(parseManagedPolicy(raw));
+    const raw: unknown = await Promise.race([chrome.storage.managed.get(null), timedOut]);
+    if (raw === MANAGED_READ_TIMED_OUT) {
+      logger.warning('managed policy read timed out, keeping the last known policy');
+    } else {
+      setManagedPolicy(parseManagedPolicy(raw));
+    }
   } catch (error) {
     logger.info('managed policy unavailable, running without restrictions', error);
     setManagedPolicy(EMPTY_MANAGED_POLICY);
+  } finally {
+    clearTimeout(timer);
   }
   return getManagedPolicy();
 }

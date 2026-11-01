@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installChromeStorageMock } from '../../__tests__/utils/chromeStorageMock';
 import {
   EMPTY_MANAGED_POLICY,
   isManagedProviderAllowed,
@@ -15,6 +16,26 @@ describe('enforcement decisions', () => {
     expect(isManagedProviderAllowed({ id: 'ollama', type: 'custom_openai' }, rules)).toBe(true);
     expect(isManagedProviderAllowed({ id: 'openai', type: 'openai' }, rules)).toBe(false);
     expect(isManagedProviderAllowed({ id: 'openai' }, EMPTY_MANAGED_POLICY)).toBe(true);
+  });
+});
+
+describe('loadManagedPolicy', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('falls back to the cached policy when chrome.storage.managed never answers', async () => {
+    vi.resetModules();
+    installChromeStorageMock();
+    chrome.storage.managed.get = () => new Promise(() => {});
+    const { setManagedPolicy } = await import('../../state/managedPolicyState');
+    const { loadManagedPolicy } = await import('../managedPolicy');
+    const cached = policy({ allowedProviders: ['anthropic'] });
+    setManagedPolicy(cached);
+    vi.useFakeTimers();
+
+    const result = loadManagedPolicy();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    await expect(result).resolves.toEqual(cached);
   });
 });
 
