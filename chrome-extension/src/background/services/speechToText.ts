@@ -3,6 +3,8 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createLogger } from '../log';
 import { type ProviderConfig, speechToTextModelStore } from '@extension/storage';
 import { t } from '@extension/i18n';
+import { isManagedProviderAllowed } from '@extension/shared';
+import { loadManagedPolicy } from './managedPolicy';
 
 const logger = createLogger('SpeechToText');
 
@@ -26,6 +28,10 @@ export class SpeechToTextService {
 
       if (!provider || provider.type !== 'gemini') {
         throw new Error(t('chat_stt_model_notFound'));
+      }
+      // Audio goes to the provider too, so the administrator's provider list applies as it does to tasks.
+      if (!isManagedProviderAllowed({ id: config.provider, type: provider.type }, await loadManagedPolicy())) {
+        throw new Error(t('bg_managed_providerBlocked', [config.provider]));
       }
 
       const model = createGoogleGenerativeAI({ apiKey: provider.apiKey })(config.modelName);

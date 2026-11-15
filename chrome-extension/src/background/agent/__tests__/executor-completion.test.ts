@@ -56,6 +56,42 @@ describe('Executor completion state', () => {
     expect(emitEvent).toHaveBeenCalledWith(Actors.SYSTEM, ExecutionState.TASK_OK, 'task-123');
   });
 
+  it('fails the task when the navigator reports done with success false', async () => {
+    const { executor, emitEvent } = createExecutorHarness();
+    const context = (executor as unknown as { context: Record<string, unknown> }).context;
+    (executor as unknown as Record<string, unknown>).navigate = vi.fn().mockImplementation(async () => {
+      context.finalAnswer = 'Login failed: button not found';
+      context.reportedFailure = true;
+      return true;
+    });
+
+    await executor.execute();
+
+    const emittedStates = emitEvent.mock.calls.map(([, state]) => state);
+    expect(emittedStates).not.toContain(ExecutionState.TASK_OK);
+    expect(emitEvent).toHaveBeenCalledWith(Actors.SYSTEM, ExecutionState.TASK_FAIL, 'Login failed: button not found');
+  });
+
+  it('keeps a navigator-reported failure when the planner then confirms done', async () => {
+    const { executor, emitEvent } = createExecutorHarness();
+    const harness = executor as unknown as Record<string, unknown> & { context: Record<string, unknown> };
+    (harness.context.options as Record<string, number>).maxSteps = 2;
+    harness.runPlanner = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'planner', result: { done: false } })
+      .mockResolvedValueOnce({ id: 'planner', result: { done: true, final_answer: 'All good' } });
+    harness.navigate = vi.fn().mockImplementation(async () => {
+      harness.context.finalAnswer = 'Checkout button is missing';
+      harness.context.reportedFailure = true;
+      return true;
+    });
+
+    await executor.execute();
+
+    expect(emitEvent).toHaveBeenCalledWith(Actors.SYSTEM, ExecutionState.TASK_FAIL, 'Checkout button is missing');
+    expect(emitEvent.mock.calls.map(([, state]) => state)).not.toContain(ExecutionState.TASK_OK);
+  });
+
   it('limits follow-up task chain length and keeps the initial task', () => {
     const addNewTask = vi.fn();
     const executor = Object.create(Executor.prototype) as Executor;

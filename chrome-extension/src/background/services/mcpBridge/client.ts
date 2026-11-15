@@ -19,10 +19,14 @@ const MAX_RETRY_MS = 30000;
 // Host tools may run a shell command for minutes; the daemon enforces its own limits, this one is a backstop.
 const HOST_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 const PROBE_TIMEOUT_MS = 3000;
-// A retry timer dies when the worker sleeps; this alarm wakes the worker while disconnected. Chrome's minimum period
-// for packed extensions is 30 seconds.
+// A retry timer dies when the worker sleeps; this alarm wakes the worker so it reconnects. It stays registered while
+// the bridge is on, connected or not: Chrome may still stop an idle worker, and the alarm brings it back. Chrome's
+// minimum period for packed extensions is 30 seconds.
 export const RECONNECT_ALARM_NAME = 'qagent-mcp-bridge-reconnect';
 const RECONNECT_ALARM_PERIOD_MIN = 0.5;
+// WebSocket traffic keeps the MV3 service worker alive (Chrome 116+), so a connected bridge sends a frame the daemon
+// ignores more often than the 30-second idle limit.
+const KEEPALIVE_INTERVAL_MS = 20_000;
 
 /**
  * Whether the daemon answers on its port. Probing first keeps Chrome from logging every refused WebSocket as an
@@ -64,6 +68,7 @@ export class McpBridgeClient {
   private socket: WebSocket | null = null;
   private readySocket: WebSocket | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private attempts = 0;
   // True from the start of a connection attempt until its socket is opened or the probe fails.
   private connecting = false;
@@ -116,6 +121,7 @@ export class McpBridgeClient {
     }
     this.config = config;
     this.key = endpointKey(config);
+    chrome.alarms.create(RECONNECT_ALARM_NAME, { periodInMinutes: RECONNECT_ALARM_PERIOD_MIN });
     this.connect();
   }
 
@@ -185,6 +191,7 @@ export class McpBridgeClient {
 
   /** Forgets the ready socket: pending host requests fail and the status shows disconnected. */
   private dropReady(reason: string): void {
+    this.stopKeepAlive();
     if (this.readySocket === null && this.hostPending.size === 0) return;
     this.readySocket = null;
     for (const [id, pending] of this.hostPending) {
@@ -195,11 +202,22 @@ export class McpBridgeClient {
     void publishBridgeStatus(false);
   }
 
+  private startKeepAlive(socket: WebSocket): void {
+    this.stopKeepAlive();
+    this.keepAliveTimer = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'ping' }));
+    }, KEEPALIVE_INTERVAL_MS);
+  }
+
+  private stopKeepAlive(): void {
+    if (this.keepAliveTimer !== null) clearInterval(this.keepAliveTimer);
+    this.keepAliveTimer = null;
+  }
+
   private scheduleRetry(): void {
     if (!this.config) return;
     const delay = Math.min(MAX_RETRY_MS, MIN_RETRY_MS * 2 ** this.attempts);
     this.attempts += 1;
-    chrome.alarms.create(RECONNECT_ALARM_NAME, { periodInMinutes: RECONNECT_ALARM_PERIOD_MIN });
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       this.connect();
@@ -222,7 +240,7 @@ export class McpBridgeClient {
       case 'ready':
         this.attempts = 0;
         this.readySocket = socket;
-        void chrome.alarms.clear(RECONNECT_ALARM_NAME);
+        this.startKeepAlive(socket);
         void publishBridgeStatus(true);
         logger.info('MCP bridge connected');
         return;

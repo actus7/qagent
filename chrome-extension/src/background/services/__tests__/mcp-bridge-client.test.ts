@@ -164,7 +164,8 @@ describe('McpBridgeClient reconnect', () => {
     client.stop();
   });
 
-  it('clears the alarm once the handshake completes', async () => {
+  it('keeps the alarm and pings the daemon while connected, so an idle worker is not stopped', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const client = new McpBridgeClient();
     client.apply(CONFIG);
     await settle();
@@ -172,12 +173,21 @@ describe('McpBridgeClient reconnect', () => {
     const helloNonce = openSocket(socket);
     socket.onmessage?.({ data: await challengeFrame(helloNonce) });
     await settle();
+    alarms.clear.mockClear();
     socket.onmessage?.({ data: JSON.stringify({ type: 'ready' }) });
     await settle();
 
     expect(client.isConnected()).toBe(true);
-    expect(alarms.clear).toHaveBeenCalledWith(RECONNECT_ALARM_NAME);
+    expect(alarms.create).toHaveBeenCalledWith(RECONNECT_ALARM_NAME, { periodInMinutes: 0.5 });
+    expect(alarms.clear).not.toHaveBeenCalled();
+    const sentBefore = socket.sent.length;
+    vi.advanceTimersByTime(20_000);
+    expect(JSON.parse(socket.sent[sentBefore])).toEqual({ type: 'ping' });
+
     client.stop();
+    vi.advanceTimersByTime(40_000);
+    expect(socket.sent).toHaveLength(sentBefore + 1);
+    vi.useRealTimers();
   });
 
   it('clears the alarm when the bridge is stopped', async () => {

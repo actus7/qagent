@@ -18,9 +18,10 @@ export interface AgentOptions {
   maxInputTokens: number;
   maxErrorLength: number;
   useVision: boolean;
-  useVisionForPlanner: boolean;
   includeAttributes: string[];
   planningInterval: number;
+  /** False when nobody can answer (MCP or scheduled runs): ask_user and request_user_takeover then fail fast. */
+  interactive: boolean;
 }
 
 export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
@@ -31,9 +32,9 @@ export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
   maxInputTokens: 128000,
   maxErrorLength: 400,
   useVision: false,
-  useVisionForPlanner: true,
   includeAttributes: DEFAULT_INCLUDE_ATTRIBUTES,
   planningInterval: 3,
+  interactive: true,
 };
 
 export class AgentContext {
@@ -56,6 +57,8 @@ export class AgentContext {
   stateMessageAdded: boolean;
   history: AgentStepHistory;
   finalAnswer: string | null;
+  /** Set when the navigator ends the task with done(success: false); the task then finishes as failed. */
+  reportedFailure: boolean;
   /** Binary files the user attached to this task, keyed by file name; read by upload_file. */
   taskFiles: Map<string, { mimeType: string; base64: string }>;
   /** The page state the model saw while its actions run: index selectors refer to this selectorMap. */
@@ -93,6 +96,7 @@ export class AgentContext {
     this.stateMessageAdded = false;
     this.history = new AgentStepHistory();
     this.finalAnswer = null;
+    this.reportedFailure = false;
     this.taskFiles = new Map();
     this.pageStale = false;
     this.todos = [];

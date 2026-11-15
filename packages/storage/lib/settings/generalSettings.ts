@@ -8,7 +8,6 @@ export interface GeneralSettingsConfig {
   maxActionsPerStep: number;
   maxFailures: number;
   useVision: boolean;
-  useVisionForPlanner: boolean;
   planningInterval: number;
   displayHighlights: boolean;
   minWaitPageLoad: number;
@@ -30,7 +29,6 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsConfig = {
   maxActionsPerStep: 5,
   maxFailures: 3,
   useVision: false,
-  useVisionForPlanner: false,
   planningInterval: 3,
   displayHighlights: false,
   minWaitPageLoad: 250,
@@ -41,7 +39,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsConfig = {
 };
 
 const GENERAL_SETTINGS_LIMITS = {
-  maxSteps: { min: 1, max: 100 },
+  maxSteps: { min: 1, max: 200 },
   maxActionsPerStep: { min: 1, max: 50 },
   maxFailures: { min: 1, max: 10 },
   planningInterval: { min: 1, max: 20 },
@@ -91,7 +89,6 @@ function sanitizeGeneralSettings(
       GENERAL_SETTINGS_LIMITS.maxFailures.max,
     ),
     useVision: sanitizeBoolean(merged.useVision, fallback.useVision),
-    useVisionForPlanner: sanitizeBoolean(merged.useVisionForPlanner, fallback.useVisionForPlanner),
     planningInterval: sanitizeInteger(
       merged.planningInterval,
       fallback.planningInterval,

@@ -5,7 +5,6 @@ import {
   isManagedProviderAllowed,
   parseManagedPolicy,
   type ManagedPolicy,
-  type SidePanelTaskCommand,
 } from '@extension/shared';
 import { createLogger } from '../log';
 import { getManagedPolicy, setManagedPolicy } from '../state/managedPolicyState';
@@ -60,14 +59,4 @@ export async function assertManagedProvidersAllowed(policy: ManagedPolicy): Prom
       throw new Error(t('bg_managed_providerBlocked', [model.provider]));
     }
   }
-}
-
-/**
- * Enforces the managed policy on a task before it starts: provider checks.
- * Used by every entry point (side panel and MCP bridge), so both follow the same rules.
- */
-export async function prepareManagedTask(message: SidePanelTaskCommand): Promise<SidePanelTaskCommand> {
-  const policy = await loadManagedPolicy();
-  await assertManagedProvidersAllowed(policy);
-  return message;
 }

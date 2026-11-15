@@ -6,8 +6,7 @@ import { addPanelMessageListener } from '../../port/panelPort';
 import { routeSidePanelCommand } from '../../port/commandRouter';
 import { runtimeStore } from '../../state/runtimeStore';
 import { getManagedPolicy } from '../../state/managedPolicyState';
-import { cancelActiveTask } from '../../task/taskRunner';
-import { loadManagedPolicy } from '../managedPolicy';
+import { activeTaskOrigin, cancelActiveTask, isBrowserBusy, TaskBusyError } from '../../task/taskRunner';
 import { createTaskCollector, type TaskRunOutcome } from './taskCollector';
 import { listBridgeActions, runBridgeAction } from './actionRunner';
 import { McpBridgeError, type ParsedBridgeRequest, type RunTaskParams } from './protocol';
@@ -44,16 +43,21 @@ async function resolveTaskTab(url: string | undefined): Promise<number> {
 }
 
 async function runTask(params: RunTaskParams): Promise<TaskRunOutcome & { taskId: string; tabId: number }> {
-  if (bridgeTaskId || runtimeStore.getState().currentExecutor) {
-    throw new McpBridgeError('TASK_BUSY', t('bg_task_busy'));
-  }
-  const tabId = await resolveTaskTab(params.url);
+  if (bridgeTaskId || isBrowserBusy()) throw new McpBridgeError('TASK_BUSY', t('bg_task_busy'));
   const taskId = crypto.randomUUID();
+  // Claimed before the tab is opened, so a concurrent run_task is refused instead of opening a tab it then abandons.
+  bridgeTaskId = taskId;
+  let tabId: number;
+  try {
+    tabId = await resolveTaskTab(params.url);
+  } catch (error) {
+    bridgeTaskId = null;
+    throw error;
+  }
   const collector = createTaskCollector(taskId);
   const unobserve = addPanelMessageListener(collector.observe);
-  bridgeTaskId = taskId;
   try {
-    // Same pipeline as the side panel: managed policy checks, then runAssistantTask.
+    // Same pipeline as the side panel; runAssistantTask applies the managed policy.
     await routeSidePanelCommand(
       {
         type: 'new_task',
@@ -67,8 +71,10 @@ async function runTask(params: RunTaskParams): Promise<TaskRunOutcome & { taskId
         },
       },
       () => {},
+      'mcp',
     );
   } catch (error) {
+    if (error instanceof TaskBusyError) throw new McpBridgeError('TASK_BUSY', error.message);
     throw new McpBridgeError('TASK_START_FAILED', error instanceof Error ? error.message : String(error));
   } finally {
     unobserve();
@@ -97,7 +103,7 @@ function getStatus() {
   const policy = getManagedPolicy();
   return {
     extensionVersion: chrome.runtime.getManifest().version,
-    busy: bridgeTaskId !== null || runtimeStore.getState().currentExecutor !== null,
+    busy: bridgeTaskId !== null || isBrowserBusy(),
     sidePanelConnected: runtimeStore.getState().currentPort !== null,
     managedRestrictions: hasManagedRestrictions(policy),
   };
@@ -107,15 +113,18 @@ function getStatus() {
 export async function handleBridgeRequest(request: ParsedBridgeRequest): Promise<unknown> {
   switch (request.method) {
     case 'run_task':
-      await loadManagedPolicy();
       return runTask(request.params);
     case 'list_tabs':
       return listTabs();
     case 'get_status':
       return getStatus();
-    case 'cancel_task':
+    case 'cancel_task': {
+      // `origin` narrows the cancel to a task started that way (the bridge's own timeout cancel uses 'mcp').
+      const { origin } = request.params;
+      if (origin !== undefined && origin !== activeTaskOrigin()) return { cancelled: false };
       await cancelActiveTask();
       return { cancelled: true };
+    }
     case 'list_actions':
       return listBridgeActions();
     case 'run_action':

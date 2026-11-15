@@ -2,7 +2,6 @@ import { BaseAgent, type BaseAgentOptions, type ExtraAgentOptions } from './base
 import { createLogger } from '@src/background/log';
 import { z } from 'zod';
 import type { AgentOutput } from '../types';
-import { userMessage } from '../messages/model-messages';
 import { Actors, ExecutionState } from '../event/types';
 import { classifyModelError } from './errors';
 import { filterExternalContent } from '../messages/utils';
@@ -61,17 +60,6 @@ export class PlannerAgent extends BaseAgent<typeof plannerOutputSchema, PlannerO
       const messages = this.context.messageManager.getMessages();
       // Use full message history except the first one
       const plannerMessages = [this.prompt.getSystemMessage(), ...messages.slice(1)];
-
-      // Remove images from last message if vision is not enabled for planner but vision is enabled
-      if (!this.context.options.useVisionForPlanner && this.context.options.useVision) {
-        const lastStateMessage = plannerMessages[plannerMessages.length - 1];
-        // Keep the text parts only; image parts are skipped
-        const newMsg = Array.isArray(lastStateMessage.content)
-          ? lastStateMessage.content.map(part => (part.type === 'text' ? part.text : '')).join('')
-          : lastStateMessage.content;
-
-        plannerMessages[plannerMessages.length - 1] = userMessage(newMsg);
-      }
 
       const modelOutput = await this.invoke(plannerMessages);
       if (!modelOutput) {

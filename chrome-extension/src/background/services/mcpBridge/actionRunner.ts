@@ -11,7 +11,7 @@ import ScopedBrowserContext from '../../browser/scoped-context';
 import { isAutomatableWebUrl } from '../../browser/web-page';
 import { convertZodToJsonSchema } from '../../utils';
 import { browserContext, isAgentBrowserContext } from '../../state/browserSession';
-import { runtimeStore } from '../../state/runtimeStore';
+import { beginMcpAction, endMcpAction, mcpActionsInFlight } from '../../state/mcpActivity';
 import { isAssistantTaskRunning, isCliAgentTaskRunning } from '../../task/taskRunner';
 import { driverForMcpClient } from '../../overlay/overlayDriver';
 import { hideOverlay, showOverlay } from '../../overlay/overlayMessaging';
@@ -38,9 +38,8 @@ const EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
 // After this long without MCP actions the debugger is released, so Chrome's "is debugging this browser" bar goes away,
 // and the page overlay goes with it.
 const IDLE_DETACH_MS = 30_000;
+// The timer only runs when no MCP action is in flight, so a slow action is never detached mid-way.
 let idleDetachTimer: ReturnType<typeof setTimeout> | null = null;
-// MCP actions in flight. The timer only runs when none is, so a slow action is never detached mid-way.
-let mcpActionsInFlight = 0;
 
 function cancelIdleDetach(): void {
   if (idleDetachTimer) clearTimeout(idleDetachTimer);
@@ -52,7 +51,7 @@ function scheduleIdleDetach(): void {
   idleDetachTimer = setTimeout(() => {
     idleDetachTimer = null;
     // A task that started meanwhile owns the browser context and the overlay now; its own end runs the cleanup.
-    if (mcpActionsInFlight > 0 || isAssistantTaskRunning() || runtimeStore.getState().currentExecutor) return;
+    if (mcpActionsInFlight() > 0 || isAssistantTaskRunning()) return;
     hideOverlay();
     void browserContext.cleanup().catch(() => {});
   }, IDLE_DETACH_MS);
@@ -131,7 +130,7 @@ function mostRecentWebTab(tabs: chrome.tabs.Tab[]): number | undefined {
 
 export async function runBridgeAction(params: RunActionParams): Promise<RunActionOutcome> {
   // The CLI agent of a running CLI task acts through these same calls; only the internal agent owns the page.
-  if ((isAssistantTaskRunning() && !isCliAgentTaskRunning()) || runtimeStore.getState().currentExecutor) {
+  if (isAssistantTaskRunning() && !isCliAgentTaskRunning()) {
     throw new McpBridgeError('TASK_BUSY', t('bg_task_busy'));
   }
   const action = bridgeActions().find(item => item.name() === params.action);
@@ -140,7 +139,7 @@ export async function runBridgeAction(params: RunActionParams): Promise<RunActio
   const tabId = params.tabId ?? (await defaultTabId());
   if (tabId === undefined) throw new McpBridgeError('TAB_UNAVAILABLE', t('bg_mcp_noActiveTab'));
   if (browserContext instanceof ScopedBrowserContext) browserContext.setAllowedTabs([tabId]);
-  mcpActionsInFlight += 1;
+  beginMcpAction();
   cancelIdleDetach();
   try {
     await browserContext.switchTab(tabId);
@@ -158,7 +157,6 @@ export async function runBridgeAction(params: RunActionParams): Promise<RunActio
   } finally {
     // Same as the agent after it reads the page: the numbered boxes are for the model, not left on the user's screen.
     await browserContext.removeHighlight().catch(() => {});
-    mcpActionsInFlight -= 1;
-    if (mcpActionsInFlight === 0) scheduleIdleDetach();
+    if (endMcpAction() === 0) scheduleIdleDetach();
   }
 }

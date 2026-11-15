@@ -3,6 +3,7 @@ import { ActionResult, type AgentContext } from '@src/background/agent/types';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../event/types';
 import { Action } from './action';
+import { unattendedResult } from './ask-user';
 import { requestUserTakeoverActionSchema, type USER_TAKEOVER_REASONS } from './schemas';
 
 type TakeoverReason = (typeof USER_TAKEOVER_REASONS)[number];
@@ -22,6 +23,7 @@ const REASON_LABEL_KEYS = {
  */
 export function createRequestUserTakeoverAction(context: AgentContext) {
   return new Action(async (input: z.infer<typeof requestUserTakeoverActionSchema.schema>) => {
+    if (!context.options.interactive) return unattendedResult();
     const reasonLabel = t(REASON_LABEL_KEYS[input.reason]);
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, t('act_requestUserTakeover_start', [reasonLabel]));
     await context.pause();

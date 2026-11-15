@@ -63,6 +63,10 @@ import { userMessage } from './messages/model-messages';
 const logger = createLogger('Executor');
 const MAX_TASK_CHAIN_LENGTH = 50;
 const PAUSE_POLL_INTERVAL_MS = 200;
+// A pause nobody resumes is cancelled, so it cannot hold the browser (and every MCP call) busy forever.
+const MAX_PAUSE_MS = 30 * 60_000;
+// Keeps a provider's long error body out of the one-line failure message.
+const MAX_FAILURE_REASON_CHARS = 300;
 // Jev done-check sees the last few action results and a bounded page text, so its question stays small
 const DONE_CHECK_RESULTS = 5;
 const DONE_CHECK_PAGE_CHARS = 4000;
@@ -92,6 +96,8 @@ export class Executor {
   private readonly generalSettings: GeneralSettingsConfig | undefined;
   private loopDetectionState: LoopDetectionState = createLoopDetectionState();
   private plannerDisabledForTask = false;
+  // The most recent planner/navigator failure, named in the max-failures message.
+  private lastFailure: unknown = undefined;
   private readonly reportStyle: ReportStyle;
   private tasks: string[] = [];
   private jevRuntime: JevRuntime | null = null;
@@ -209,7 +215,9 @@ export class Executor {
   private checkTaskCompletion(planOutput: AgentOutput<PlannerOutput> | null): boolean {
     if (planOutput?.result?.done) {
       logger.info('✅ Planner confirms task completion');
-      if (planOutput.result.final_answer) {
+      // A failure the navigator reported stands: the planner confirming "done" adds no evidence of success, so the
+      // navigator's explanation is kept as the answer. A later done(success: true) from the navigator clears it.
+      if (planOutput.result.final_answer && !this.context.reportedFailure) {
         this.context.finalAnswer = planOutput.result.final_answer;
       }
       return true;
@@ -230,6 +238,7 @@ export class Executor {
     context.nSteps = 0;
     // Single-goal requests run without planner calls: the navigator starts directly and its done is final
     this.plannerDisabledForTask = isSimpleTask(currentTask);
+    this.lastFailure = undefined;
     this.loopDetectionState = createLoopDetectionState();
     this.routedHost = null;
     this.jevRuntime = await this.loadJevRuntime(currentTask);
@@ -307,7 +316,15 @@ export class Executor {
       // - navigator completed on the last loop iteration (may not get another planner validation cycle)
       const isCompleted = latestPlanOutput?.result?.done === true || navigatorDone;
 
-      if (isCompleted) {
+      if (isCompleted && this.context.reportedFailure) {
+        // The agent finished but said the goal was not reached (done with success: false)
+        await this.context.emitEvent(
+          Actors.SYSTEM,
+          ExecutionState.TASK_FAIL,
+          this.context.finalAnswer || t('exec_errors_taskReportedFailure'),
+        );
+        void analytics.trackTaskFailed(this.context.taskId, 'agent_reported_failure');
+      } else if (isCompleted) {
         // Emit final answer if available, otherwise use task ID
         const finalMessage = this.context.finalAnswer || this.context.taskId;
         await this.context.emitEvent(Actors.SYSTEM, ExecutionState.TASK_OK, finalMessage);
@@ -421,10 +438,9 @@ export class Executor {
         throw error;
       }
       context.consecutiveFailures++;
+      this.lastFailure = error;
       logger.error(`Failed to execute planner: ${error}`);
-      if (context.consecutiveFailures >= context.options.maxFailures) {
-        throw new MaxFailuresReachedError(t('exec_errors_maxFailuresReached'));
-      }
+      if (context.consecutiveFailures >= context.options.maxFailures) throw this.maxFailuresError();
       return null;
     }
   }
@@ -494,10 +510,9 @@ export class Executor {
         throw error;
       }
       context.consecutiveFailures++;
+      this.lastFailure = error;
       logger.error(`Failed to execute step: ${error}`);
-      if (context.consecutiveFailures >= context.options.maxFailures) {
-        throw new MaxFailuresReachedError(t('exec_errors_maxFailuresReached'));
-      }
+      if (context.consecutiveFailures >= context.options.maxFailures) throw this.maxFailuresError();
     }
     return false;
   }
@@ -616,19 +631,33 @@ export class Executor {
       return true;
     }
 
+    const pausedAt = Date.now();
     while (this.context.paused) {
       await new Promise(resolve => setTimeout(resolve, PAUSE_POLL_INTERVAL_MS));
       if (this.context.stopped) {
+        return true;
+      }
+      if (Date.now() - pausedAt > MAX_PAUSE_MS) {
+        logger.warning('Cancelling a task that stayed paused too long');
+        void this.context.stop();
         return true;
       }
     }
 
     if (this.context.consecutiveFailures >= this.context.options.maxFailures) {
       logger.error(`Stopping due to ${this.context.options.maxFailures} consecutive failures`);
-      throw new MaxFailuresReachedError(t('exec_errors_maxFailuresReached'));
+      throw this.maxFailuresError();
     }
 
     return false;
+  }
+
+  /** Names the last failure's cause (rate limit, quota, network...) so the user knows what to change. */
+  private maxFailuresError(): MaxFailuresReachedError {
+    const base = t('exec_errors_maxFailuresReached');
+    if (this.lastFailure === undefined) return new MaxFailuresReachedError(base);
+    const reason = describeModelError(this.lastFailure, t).slice(0, MAX_FAILURE_REASON_CHARS);
+    return new MaxFailuresReachedError(`${base}: ${reason}`, this.lastFailure);
   }
 
   async cancel(): Promise<void> {

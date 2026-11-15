@@ -16,6 +16,7 @@ export async function setupExecutor(
   browserContext: BrowserContextLike,
   options: AssistantTaskOptions = {},
   attachments?: AssistantAttachment[],
+  interactive = true,
 ) {
   const usingAgentBrowser = isAgentBrowserContext(browserContext);
   if (usingAgentBrowser) {
@@ -59,14 +60,10 @@ export async function setupExecutor(
   }
 
   const useVision = usingAgentBrowser ? true : generalSettings.useVision;
-  const useVisionForPlanner = usingAgentBrowser ? true : generalSettings.useVisionForPlanner;
   const displayHighlights = usingAgentBrowser ? true : generalSettings.displayHighlights;
 
-  if (usingAgentBrowser && (!generalSettings.useVision || !generalSettings.useVisionForPlanner)) {
-    logger.info('Forcing vision mode for BrowserManager tasks', {
-      previousUseVision: generalSettings.useVision,
-      previousUseVisionForPlanner: generalSettings.useVisionForPlanner,
-    });
+  if (usingAgentBrowser && !generalSettings.useVision) {
+    logger.info('Forcing vision mode for BrowserManager tasks');
   }
 
   browserContext.updateConfig({
@@ -87,8 +84,8 @@ export async function setupExecutor(
       maxFailures: generalSettings.maxFailures,
       maxActionsPerStep: generalSettings.maxActionsPerStep,
       useVision,
-      useVisionForPlanner,
       planningInterval: generalSettings.planningInterval,
+      interactive,
     },
     generalSettings: generalSettings,
     attachments,

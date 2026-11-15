@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Executor } from '../executor';
 import { Actors, ExecutionState } from '../event/types';
 import { analytics } from '../../services/analytics';
+import { t } from '@extension/i18n';
 
 function createAgentContext(maxFailures: number) {
   const emitEvent = vi.fn().mockResolvedValue(undefined);
@@ -71,6 +72,17 @@ describe('Executor planner failures', () => {
     const states = emittedStates(context);
     expect(states).toContain(ExecutionState.TASK_FAIL);
     expect(states).not.toContain(ExecutionState.TASK_OK);
+  });
+
+  it('names the cause of the last failure when maxFailures is reached', async () => {
+    const context = createAgentContext(2);
+    const planner = { execute: vi.fn().mockResolvedValue({ id: 'planner', error: '429 Too Many Requests' }) };
+    const executor = createExecutor(context, planner);
+
+    await executor.execute();
+
+    const failure = context.emitEvent.mock.calls.find(([, state]) => state === ExecutionState.TASK_FAIL);
+    expect(failure?.[2]).toContain(t('bg_errors_modelRateLimit'));
   });
 
   it('keeps the planner enabled after a planner LLM timeout and counts it as a failure', async () => {

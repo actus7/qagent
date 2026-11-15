@@ -2,7 +2,7 @@ import { t } from '@extension/i18n';
 import { inferMode, isBackgroundRuntimeMessage } from '@extension/shared';
 import { createLogger } from '../log';
 import { runtimeStore } from '../state/runtimeStore';
-import { cancelActiveTask } from '../task/taskRunner';
+import { cancelActiveTask, isAssistantTaskRunning } from '../task/taskRunner';
 import { classifyMode } from '../services/mode-classifier';
 import { testProviderConnection } from '../services/provider-test';
 import { runScheduledTask } from '../services/scheduling/runner';
@@ -28,8 +28,7 @@ export function registerRuntimeMessageListener(): void {
     }
 
     if (message?.type === 'qagent:cancel') {
-      const { currentExecutor } = runtimeStore.getState();
-      if (currentExecutor) {
+      if (isAssistantTaskRunning()) {
         void cancelActiveTask();
         logger.info('Task cancelled via overlay stop button');
       }

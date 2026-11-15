@@ -5,7 +5,6 @@ import { DEFAULT_AGENT_OPTIONS } from '../agent/types';
 import { createLogger } from '../log';
 import { loadAssistantModel } from '../services/assistant-model';
 import { compactChatConversation } from '../services/conversation-compaction';
-import { assertManagedProvidersAllowed, loadManagedPolicy, prepareManagedTask } from '../services/managedPolicy';
 import { SpeechToTextService } from '../services/speechToText';
 import { workflowRecorder } from '../services/workflowRecording';
 import { saveRecordedWorkflow } from '../workflows/build';
@@ -13,27 +12,34 @@ import { captureVisibleTab } from '../services/tabCapture';
 import { browserContext } from '../state/browserSession';
 import { runtimeStore } from '../state/runtimeStore';
 import { forwardBrowserInput } from '../task/agentBrowserControl';
-import { cancelActiveTask, runAssistantTask } from '../task/taskRunner';
+import {
+  cancelActiveTask,
+  pauseActiveTask,
+  resumeActiveTask,
+  runAssistantTask,
+  type TaskOrigin,
+} from '../task/taskRunner';
 
 const logger = createLogger('background');
 
 export type PostPortMessage = (payload: SidePanelResponseMessage) => void;
 
 // Routes one validated side-panel command. Errors thrown here are reported by the caller.
-export async function routeSidePanelCommand(message: SidePanelCommandMessage, post: PostPortMessage): Promise<void> {
+// `origin` tells the task runner who started a task (the MCP bridge reuses this pipeline).
+export async function routeSidePanelCommand(
+  message: SidePanelCommandMessage,
+  post: PostPortMessage,
+  origin: TaskOrigin = 'panel',
+): Promise<void> {
   switch (message.type) {
     case 'heartbeat':
       // Acknowledge heartbeat
       post({ type: 'heartbeat_ack' });
       break;
 
-    case 'new_task': {
-      await runAssistantTask(await prepareManagedTask(message));
-      break;
-    }
-
+    case 'new_task':
     case 'follow_up_task': {
-      await runAssistantTask(await prepareManagedTask(message));
+      await runAssistantTask(message, undefined, { origin });
       break;
     }
 
@@ -50,14 +56,12 @@ export async function routeSidePanelCommand(message: SidePanelCommandMessage, po
 
     case 'resume_task': {
       // No executor means chat/plan mode or a finished task: answer success so the panel keeps its state
-      const { currentExecutor } = runtimeStore.getState();
-      await currentExecutor?.resume();
+      await resumeActiveTask();
       return post({ type: 'success' });
     }
 
     case 'pause_task': {
-      const { currentExecutor } = runtimeStore.getState();
-      await currentExecutor?.pause();
+      await pauseActiveTask();
       return post({ type: 'success' });
     }
 
@@ -148,7 +152,6 @@ export async function routeSidePanelCommand(message: SidePanelCommandMessage, po
     }
 
     case 'replay': {
-      await assertManagedProvidersAllowed(await loadManagedPolicy());
       await runAssistantTask(message, message.historySessionId);
       break;
     }

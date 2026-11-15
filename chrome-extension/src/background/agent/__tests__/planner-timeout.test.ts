@@ -15,7 +15,7 @@ function createPlanner() {
     controller: new AbortController(),
     emitEvent,
     messageManager: { getMessages: () => [userMessage('task'), userMessage('state')] },
-    options: { useVision: false, useVisionForPlanner: false },
+    options: { useVision: false },
   } as unknown as AgentContext;
   const prompt = {
     getSystemMessage: () => systemMessage('planner system'),

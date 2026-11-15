@@ -385,12 +385,12 @@
   "options_general_header": {
     "message": "一般"
   },
+  "options_general_language_desc": { "message": "介面語言。自動會跟隨瀏覽器語言。" },
   "options_general_maxSteps": {
     "message": "單一任務的步驟上限"
   },
-  "options_general_maxSteps_desc": {
-    "message": "限制單一任務的步驟數量"
-  },
+  "options_general_maxSteps_desc": { "message": "代理在單一任務中最多可執行的步驟數，達到後即停止。" },
+  "options_general_preferences_header": { "message": "偏好設定" },
   "options_general_maxActions": {
     "message": "單一步驟的動作上限"
   },
@@ -418,9 +418,7 @@
   "options_general_planningInterval": {
     "message": "重新規劃頻率"
   },
-  "options_general_planningInterval_desc": {
-    "message": "每隔 [Number] 個步驟重新評估並更新計畫"
-  },
+  "options_general_planningInterval_desc": { "message": "代理在檢視計畫前執行的步驟數。數值越小檢視越頻繁，模型呼叫也越多。" },
   "options_general_minWaitPageLoad": {
     "message": "頁面載入等候時間"
   },
@@ -433,6 +431,9 @@
   "options_general_replayHistoricalTasks_desc": {
     "message": "啟用儲存與重播代理程式的步驟歷史紀錄 (此為實驗性功能，可能存在問題)"
   },
+  "options_general_advanced_header": { "message": "進階" },
+  "options_general_advanced_desc": { "message": "代理的內部調校。預設值適用於大多數情況。" },
+  "options_general_restoreDefaults": { "message": "還原預設值" },
   "options_models_providers_header": {
     "message": "LLM 提供者"
   },
@@ -448,9 +449,11 @@
   "options_models_providers_btnDelete": {
     "message": "刪除"
   },
+  "options_models_providers_deleteConfirm": { "message": "要刪除供應商「$NAME$」嗎？使用它的代理將移除其模型。", "placeholders": { "name": { "content": "$1", "example": "OpenAI" } } },
   "options_models_providers_setupInstructions": {
     "message": "請輸入您的 API 金鑰，然後點選 [儲存] 進行設定。"
   },
+  "options_models_setup_navigatorAssigned": { "message": "完成！已將模型 $MODEL$ 設為主要模型。返回側邊面板即可開始。", "placeholders": { "model": { "content": "$1", "example": "gpt-4o" } } },
   "options_models_providers_custom_name": {
     "message": "名稱"
   },
@@ -484,9 +487,9 @@
   "options_models_jev_header": {
     "message": "TypeSafe System One (Jev)"
   },
-  "options_models_jev_desc": {
-    "message": "選用。設定 API 金鑰後，QAgent 會讓 Jev 在毫秒內決定每則訊息的處理方式（回答、規劃或執行）。未設定時使用內建規則。"
-  },
+  "options_models_jev_desc": { "message": "選用的捷徑，在 Jev 非常有把握時跳過模型呼叫。" },
+  "options_models_jev_autoClassify": { "message": "注意：儲存 API 金鑰後，會自動把每則訊息分類為對話或動作。沒有金鑰時不會有任何變化。" },
+  "options_models_advanced_header": { "message": "進階 / 實驗性" },
   "options_models_jev_apiKey": {
     "message": "API 金鑰"
   },
@@ -499,9 +502,7 @@
   "options_models_jev_accel_header": {
     "message": "使用 Jev 加速"
   },
-  "options_models_jev_accel_desc": {
-    "message": "每個開關預設關閉，且需要 API 金鑰。Jev 不確定時，仍由 LLM 決定。"
-  },
+  "options_models_jev_accel_desc": { "message": "每個選項預設關閉，且需要 API 金鑰。當 Jev 沒有把握時，仍由模型決定如常處理。" },
   "options_models_jev_accel_warning": {
     "message": "最後一個選項會在不使用 LLM 的情況下處理頁面內容。請只在信任的網站上使用。"
   },
@@ -526,9 +527,7 @@
   "options_models_jev_feature_toolRouting": {
     "message": "工具路由"
   },
-  "options_models_jev_feature_toolRouting_help": {
-    "message": "Jev 只向導航器提供任務所需的動作群組，使每次 LLM 呼叫更小。核心動作永遠保留。"
-  },
+  "options_models_jev_feature_toolRouting_help": { "message": "Jev 只向代理提供任務所需的動作群組，使每次模型呼叫更小。核心動作永遠保留。" },
   "options_models_jev_feature_plannerSkip": {
     "message": "單一步驟略過規劃器"
   },
@@ -538,9 +537,7 @@
   "options_models_jev_feature_pluginRouting": {
     "message": "建議外掛與工作流程"
   },
-  "options_models_jev_feature_pluginRouting_help": {
-    "message": "Jev 選出符合的外掛工具或已儲存的工作流程，並提示給第一個導航步驟。參數仍由 LLM 提供。"
-  },
+  "options_models_jev_feature_pluginRouting_help": { "message": "Jev 選出符合的外掛工具或已儲存的工作流程，並建議用於任務的第一步。參數仍由模型提供。" },
   "options_models_jev_feature_elementFastPath": {
     "message": "不經 LLM 直接操作元素"
   },
@@ -553,27 +550,25 @@
   "options_models_speechToText_header": {
     "message": "語音轉文字模型"
   },
-  "options_models_agents_navigator": {
-    "message": "瀏覽網站，執行測試步驟並驗證結果"
-  },
-  "options_models_agents_planner": {
-    "message": "制定測試策略並將需求分解為測試案例"
-  },
+  "options_models_agents_navigator": { "message": "在瀏覽器中執行任務：開啟網站、點擊、填寫欄位並驗證結果。" },
+  "options_models_agents_planner": { "message": "在執行前把任務拆成步驟。留空時由主要模型負責規劃。" },
+  "options_models_agents_navigator_title": { "message": "主要模型" },
+  "options_models_agents_planner_title": { "message": "規劃模型（選填，留空則使用主要模型）" },
   "options_models_labels_model": {
     "message": "模型"
   },
-  "options_models_labels_temperature": {
-    "message": "溫度"
-  },
-  "options_models_labels_topP": {
-    "message": "Top P"
-  },
-  "options_models_labels_reasoning": {
-    "message": "推理"
-  },
+  "options_models_labels_temperature": { "message": "創造性（溫度）" },
+  "options_models_labels_topP": { "message": "多樣性（Top P）" },
+  "options_models_labels_reasoning": { "message": "推理力度" },
+  "options_models_params_summary": { "message": "進階參數" },
+  "options_models_params_temperature_desc": { "message": "數值低，回答較可預測；數值高，回答較多變化。測試時建議保持較低。" },
+  "options_models_params_topP_desc": { "message": "限制模型每一步考慮的詞彙範圍。不確定時請保持預設值。" },
+  "options_models_params_rpm_desc": { "message": "每分鐘可呼叫此模型的最大次數。若供應商限制你的用量，請調低。" },
+  "options_models_params_reasoning_desc": { "message": "模型在回答前的思考程度。力度越高越慢，也越花錢。" },
   "options_models_stt_desc": {
     "message": "設定在使用麥克風功能時，將語音轉換為文字所使用的 Gemini 模型。"
   },
+  "options_models_stt_requiresGemini": { "message": "需要 Gemini 供應商。請先在上方新增一個 Gemini 供應商。" },
   "options_models_catalog_fetchButton": {
     "message": "從供應商取得模型"
   },
@@ -760,14 +755,15 @@
       }
     }
   },
-  "bg_setup_noNavigatorModel": {
-    "message": "請先在設定中為導覽代理程式選擇一個模型。"
-  },
+  "bg_setup_noNavigatorModel": { "message": "請先在設定 → 模型中選擇主要模型。" },
   "exec_errors_maxStepsReached": {
     "message": "已達步驟上限"
   },
   "exec_errors_maxFailuresReached": {
     "message": "已達失敗次數上限。"
+  },
+  "exec_errors_taskReportedFailure": {
+    "message": "代理已結束，但未達成目標。"
   },
   "exec_errors_loopDetected": {
     "message": "偵測到導覽迴圈。請用更明確的指令重新描述任務。"
@@ -1239,9 +1235,7 @@
   "settings_language_auto": {
     "message": "自動 (瀏覽器預設)"
   },
-  "settings_advanced": {
-    "message": "進階設定"
-  },
+  "settings_advanced": { "message": "所有設定" },
   "settings_debugMode": {
     "message": "除錯模式"
   },
@@ -1263,9 +1257,7 @@
   "options_models_labels_reasoningEffort_high": {
     "message": "高"
   },
-  "options_models_labels_rpm": {
-    "message": "RPM"
-  },
+  "options_models_labels_rpm": { "message": "每分鐘請求數" },
   "options_models_labels_requestsPerMinuteUnit": {
     "message": "請求/分鐘"
   },
@@ -1385,6 +1377,9 @@
   "options_general_testNotification": { "message": "測試通知" },
   "options_general_testNotification_title": { "message": "QAgent" },
   "options_general_testNotification_body": { "message": "通知運作正常。" },
+  "options_general_privacy_header": { "message": "隱私" },
+  "options_general_analytics": { "message": "傳送匿名使用統計" },
+  "options_general_analytics_desc": { "message": "傳送任務開始、完成、失敗與取消事件，以及造訪網站的網域（例如 example.com）。不會傳送完整網址或頁面內容。" },
   "bg_notify_completedTitle": { "message": "任務已完成" },
   "bg_notify_failedTitle": { "message": "任務失敗" },
   "bg_notify_fallbackBody": { "message": "請開啟 QAgent 側邊面板查看詳情。" },
@@ -1761,9 +1756,7 @@
   "chat_managed_notice": {
     "message": "由您的組織管理"
   },
-  "options_mcp_header": {
-    "message": "MCP 用戶端控制"
-  },
+  "options_mcp_header": { "message": "MCP 用戶端控制（Claude Code、Codex）" },
   "options_mcp_desc": {
     "message": "允許 Claude Code、Codex CLI 或其他本機 MCP 用戶端在 QAgent 中執行任務。預設關閉。"
   },
@@ -1782,12 +1775,8 @@
   "options_mcp_port": {
     "message": "連接埠"
   },
-  "options_mcp_token": {
-    "message": "權杖"
-  },
-  "options_mcp_token_desc": {
-    "message": "與 MCP 伺服器共用的密鑰（QAGENT_MCP_TOKEN）。僅保存在此瀏覽器。"
-  },
+  "options_mcp_token": { "message": "存取權杖" },
+  "options_mcp_token_desc": { "message": "與 MCP 伺服器共用的密鑰（QAGENT_MCP_TOKEN）。僅保存在此瀏覽器。" },
   "options_mcp_token_generate": {
     "message": "產生權杖"
   },
@@ -1806,6 +1795,7 @@
   "options_mcp_setup_copy": {
     "message": "複製說明"
   },
+  "options_mcp_setupPrompt": { "message": "請在這台電腦上設定 QAgent 橋接，讓你能透過 QAgent 擴充功能控制我的瀏覽器。\n\n1. 若缺少 `qagent` 指令，請從 QAgent 儲存庫根目錄安裝：`pnpm -F @qagent/bridge build`，然後執行 `npm install -g ./packages/bridge`。\n2. 儲存共用權杖：將 ~/.qagent/config.json 的 \"token\" 欄位設為 $TOKEN$（若檔案不存在請建立，並保留其他欄位）。\n3. 當 Claude Code 或 Codex 開啟 `qagent mcp` 伺服器時，常駐程式會自動啟動並在背景執行。接著執行 `qagent status`，確認 \"extensionConnected\" 為 true。\n4. 若尚未註冊，請註冊 MCP 伺服器：`claude mcp add qagent -- qagent mcp`（Windows 上：`claude mcp add qagent -- cmd /c qagent mcp`，請在 PowerShell 或 cmd 執行，因為 Git Bash 會把 `/c` 改寫為路徑）。Codex 則執行：`codex mcp add qagent -- qagent mcp`。\n5. 請提醒我重新啟動此工作階段，讓 qagent 工具載入。之後請使用這些工具（page_info、page_click、page_fill、qagent_run_task…）控制瀏覽器。", "placeholders": { "token": { "content": "$1", "example": "a1b2…" } } },
   "act_host_start": {
     "message": "正在執行 $LABEL$",
     "placeholders": {
@@ -1833,9 +1823,7 @@
       }
     }
   },
-  "bg_mcp_notConnected": {
-    "message": "QAgent 橋接未連線。請用 \"qagent start\" 啟動常駐程式，並在選項中啟用 MCP 橋接。"
-  },
+  "bg_mcp_notConnected": { "message": "QAgent 橋接未連線。當 Claude Code 或 Codex 開啟 \"qagent mcp\" 伺服器時，常駐程式會自動啟動。也請確認選項中已啟用 MCP 橋接。" },
   "bg_mcp_hostTimeout": {
     "message": "橋接未在時限內回應。"
   },
@@ -1848,6 +1836,9 @@
   "options_mcp_cli_off": {
     "message": "關閉（內建代理）"
   },
+  "options_mcp_cli_claude": { "message": "Claude Code" },
+  "options_mcp_cli_codex": { "message": "Codex" },
+  "options_mcp_cli_warning": { "message": "注意：Claude Code 與 Codex 會在這台電腦上執行，並接收 QAgent 的任務。它們可能在你的系統上執行指令。僅在信任它們時開啟。" },
   "options_mcp_status_label": {
     "message": "橋接狀態"
   },
@@ -2165,9 +2156,9 @@
     "message": "清單：已完成 $DONE$ / $TOTAL$",
     "placeholders": { "done": { "content": "$1", "example": "DONE" }, "total": { "content": "$2", "example": "TOTAL" } }
   },
-  "options_tabs_mcp": { "message": "MCP" },
-  "options_mcpServers_header": { "message": "MCP 伺服器" },
-  "options_mcp_intro": { "message": "遠端 MCP 伺服器（Streamable HTTP）。代理可在任務中列出並呼叫它們的工具。" },
+  "options_tabs_mcp": { "message": "整合" },
+  "options_mcpServers_header": { "message": "MCP 伺服器（額外工具）" },
+  "options_mcp_intro": { "message": "MCP 是一種把外部工具連接到代理的標準。請以 HTTP 位址（URL）新增遠端 MCP 伺服器。代理會列出其工具並在任務中使用。" },
   "options_mcp_btnNew": { "message": "新增伺服器" },
   "options_mcp_btnEdit": { "message": "編輯" },
   "options_mcp_btnDelete": { "message": "刪除" },

@@ -48,6 +48,16 @@ describe('parseBridgeRequest', () => {
     });
   });
 
+  it('accepts cancel_task with an optional mcp origin and nothing else', () => {
+    expect(parseBridgeRequest(frame({ method: 'cancel_task', params: { origin: 'mcp' } }))).toEqual({
+      id: 'req-1',
+      method: 'cancel_task',
+      params: { origin: 'mcp' },
+    });
+    expect(() => parseBridgeRequest(frame({ method: 'cancel_task', params: { origin: 'panel' } }))).toThrow();
+    expect(() => parseBridgeRequest(frame({ method: 'cancel_task', params: { tabId: 1 } }))).toThrow();
+  });
+
   it('accepts list, status and cancel requests only with empty params', () => {
     for (const method of ['list_tabs', 'get_status', 'cancel_task']) {
       expect(parseBridgeRequest(frame({ method, params: {} }))).toEqual({ id: 'req-1', method, params: {} });

@@ -6,15 +6,18 @@ import type { Executor } from '../agent/executor';
 import { ExecutionState } from '../agent/event/types';
 import { buildTaskMemory, composeFollowUpTask, type TaskMemoryOutcome } from '../agent/task-memory';
 import { createLogger } from '../log';
+import { withTimeout } from '../browser/page-script';
 import ScopedBrowserContext from '../browser/scoped-context';
 import { postToPanel } from '../port/panelPort';
 import { loadConversationContext, streamBrowserAnswer } from '../services/browser-assistant';
 import { compactIfNeeded } from '../services/conversation-compaction';
 import { attentionEventForState, notifyTaskAttention } from '../services/task-notifications';
 import { loadAssistantModel } from '../services/assistant-model';
+import { assertManagedProvidersAllowed, loadManagedPolicy } from '../services/managedPolicy';
 import { buildFileAttachmentNote } from '../services/assistant-attachments';
 import { browserContext, isAgentBrowserContext } from '../state/browserSession';
 import { runtimeStore } from '../state/runtimeStore';
+import { mcpActionsInFlight } from '../state/mcpActivity';
 import { startAgentBrowserStream, stopAgentBrowserStream, syncAgentBrowserToTabUrl } from './agentBrowserControl';
 import { subscribeToExecutorEvents } from './executorEvents';
 import { clearRunningTask, saveRunningTask, startServiceWorkerKeepAlive, updateRunningTaskSteps } from './runState';
@@ -24,9 +27,25 @@ import { runCliAgentTask, selectedCliRunner } from '../services/mcpBridge/cliTas
 import { driverForCliRunner } from '../overlay/overlayDriver';
 import { hideOverlay, showOverlay } from '../overlay/overlayMessaging';
 
+/** Who started a task: only a task the side panel started is cancelled when the panel closes. */
+export type TaskOrigin = 'panel' | 'mcp' | 'schedule';
+
+/** Thrown when a task is requested while another task or an MCP page action owns the browser. */
+export class TaskBusyError extends Error {
+  constructor() {
+    super(t('bg_task_busy'));
+    this.name = 'TaskBusyError';
+  }
+}
+
 // The single in-flight assistant task. Only this module reads or writes it.
 let activeTask: AbortController | null = null;
+let activeOrigin: TaskOrigin | null = null;
 const logger = createLogger('background');
+
+// Cleanup (debugger detach, tab group, memory write) is bounded: a hang there must not hide the outcome from the user
+// or keep every later task refused as busy.
+const CLEANUP_TIMEOUT_MS = 5_000;
 
 const TASK_OUTCOMES: Record<string, TaskMemoryOutcome | undefined> = {
   [ExecutionState.TASK_OK]: 'completed',
@@ -61,6 +80,21 @@ async function rememberTask(
   }
 }
 
+// A pause asked for while the task is still being set up (no executor yet) is applied as soon as the executor exists,
+// instead of being dropped.
+let pauseRequested = false;
+
+export async function pauseActiveTask(): Promise<void> {
+  const { currentExecutor } = runtimeStore.getState();
+  if (currentExecutor) await currentExecutor.pause();
+  else if (activeTask) pauseRequested = true;
+}
+
+export async function resumeActiveTask(): Promise<void> {
+  pauseRequested = false;
+  await runtimeStore.getState().currentExecutor?.resume();
+}
+
 export async function cancelActiveTask(): Promise<void> {
   activeTask?.abort();
   await runtimeStore.getState().currentExecutor?.cancel();
@@ -68,6 +102,16 @@ export async function cancelActiveTask(): Promise<void> {
 
 export function isAssistantTaskRunning(): boolean {
   return activeTask !== null;
+}
+
+/** The origin of the running task, or null when none runs. */
+export function activeTaskOrigin(): TaskOrigin | null {
+  return activeOrigin;
+}
+
+/** True while a task runs or an MCP client is mid-action: the single busy check for every entry point. */
+export function isBrowserBusy(): boolean {
+  return activeTask !== null || mcpActionsInFlight() > 0;
 }
 
 // A CLI agent task drives the page through the MCP tools itself, so those calls must not be refused as busy.
@@ -78,6 +122,8 @@ export function isCliAgentTaskRunning(): boolean {
 }
 
 export interface AssistantTaskHooks {
+  /** Who started the task (default: the side panel). */
+  origin?: TaskOrigin;
   /** Called once the task has ended, with its terminal state (null when no terminal state was emitted). */
   onFinished?: (state: string | null) => void;
 }
@@ -87,9 +133,11 @@ export async function runAssistantTask(
   replaySessionId?: string,
   hooks: AssistantTaskHooks = {},
 ): Promise<void> {
-  if (activeTask) throw new Error(t('bg_task_busy'));
+  if (isBrowserBusy()) throw new TaskBusyError();
   const controller = new AbortController();
   activeTask = controller;
+  activeOrigin = hooks.origin ?? 'panel';
+  pauseRequested = false;
   const stopKeepAlive = startServiceWorkerKeepAlive();
   const options = message.options ?? {};
   const mode = options.mode ?? 'act';
@@ -109,6 +157,9 @@ export async function runAssistantTask(
     else terminalEvent = event;
   };
   try {
+    // The slot is claimed before this check (it may wait on chrome.storage.managed), so a pause or stop sent meanwhile
+    // finds the task. Every entry point (panel, MCP, schedule, replay) goes through here, so all follow the same policy.
+    await assertManagedProvidersAllowed(await loadManagedPolicy());
     if (mode !== 'act') {
       emit(ExecutionState.TASK_START);
       const model = await loadAssistantModel(options.modelAgent);
@@ -188,12 +239,13 @@ export async function runAssistantTask(
     });
     const currentTask = [message.task, buildFileAttachmentNote(message.attachments)].filter(Boolean).join('\n\n');
     const task = composeFollowUpTask({ memory, history: conversation, currentTask });
-    executor = await setupExecutor(message.taskId, task, browserContext, options, message.attachments);
+    // Only the panel can answer ask_user or hand control back, so other runs never wait for a person.
+    const interactive = activeOrigin === 'panel';
+    executor = await setupExecutor(message.taskId, task, browserContext, options, message.attachments, interactive);
     if (controller.signal.aborted) {
       emit(ExecutionState.TASK_CANCEL, t('bg_task_interrupted'));
       return;
     }
-    runtimeStore.getState().setExecutor(executor);
     await browserContext.switchTab(primaryTabId);
     if (controller.signal.aborted) {
       emit(ExecutionState.TASK_CANCEL, t('bg_task_interrupted'));
@@ -212,6 +264,16 @@ export async function runAssistantTask(
         updateRunningTaskSteps(step).catch(error => logger.error('Failed to save the running task step:', error));
       },
     );
+    if (controller.signal.aborted) {
+      emit(ExecutionState.TASK_CANCEL, t('bg_task_interrupted'));
+      return;
+    }
+    // Registered once its events reach the panel, so a pause or resume sent from now on is reported.
+    runtimeStore.getState().setExecutor(executor);
+    if (pauseRequested) {
+      pauseRequested = false;
+      await executor.pause();
+    }
     if (replaySessionId) await executor.replayHistory(replaySessionId);
     else await executor.execute();
   } catch (error) {
@@ -219,18 +281,26 @@ export async function runAssistantTask(
     else emit(ExecutionState.TASK_FAIL, describeModelError(error, t));
   } finally {
     stopKeepAlive();
-    if (mode === 'act') await clearRunningTask();
-    await taskTabGroups.finish(message.taskId);
-    if (executor) {
-      await rememberTask(message.taskId, message.task, executor, terminalEvent, primaryTabId);
-      await executor.cleanup();
-    } else if (mode === 'act') await browserContext.cleanup();
-    if (isAgentBrowserContext(browserContext)) await stopAgentBrowserStream(message.taskId);
-    runtimeStore.getState().setExecutor(null);
-    runtimeStore.getState().resetOverlay();
-    if (activeTask === controller) activeTask = null;
     // Assigned from the event callback, which TypeScript cannot see here; the cast restores the declared type.
     const finalEvent = terminalEvent as ExecutionPortEventMessage | null;
+    const cleanup = async () => {
+      if (mode === 'act') await clearRunningTask();
+      await taskTabGroups.finish(message.taskId);
+      if (executor) {
+        await rememberTask(message.taskId, message.task, executor, finalEvent, primaryTabId);
+        await executor.cleanup();
+      } else if (mode === 'act') await browserContext.cleanup();
+      if (isAgentBrowserContext(browserContext)) await stopAgentBrowserStream(message.taskId);
+    };
+    await withTimeout(cleanup(), CLEANUP_TIMEOUT_MS, () => {}).catch(error =>
+      logger.error('Task cleanup failed or timed out:', error),
+    );
+    runtimeStore.getState().setExecutor(null);
+    runtimeStore.getState().resetOverlay();
+    if (activeTask === controller) {
+      activeTask = null;
+      activeOrigin = null;
+    }
     hooks.onFinished?.(finalEvent?.state ?? null);
     if (finalEvent) {
       const attention = attentionEventForState(finalEvent.state);

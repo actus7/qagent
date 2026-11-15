@@ -20,7 +20,6 @@ describe('general settings hardening', () => {
       language: '   ',
       replayHistoricalTasks: 'true',
       chatDebugMode: 'true',
-      useVisionForPlanner: 'yes',
     } as unknown as Partial<GeneralSettingsConfig>);
 
     const settings = await generalSettingsStore.getSettings();
@@ -32,7 +31,6 @@ describe('general settings hardening', () => {
     expect(settings.language).toBe(DEFAULT_GENERAL_SETTINGS.language);
     expect(settings.replayHistoricalTasks).toBe(DEFAULT_GENERAL_SETTINGS.replayHistoricalTasks);
     expect(settings.chatDebugMode).toBe(DEFAULT_GENERAL_SETTINGS.chatDebugMode);
-    expect(settings.useVisionForPlanner).toBe(DEFAULT_GENERAL_SETTINGS.useVisionForPlanner);
   });
 
   it('enforces displayHighlights when useVision is enabled', async () => {

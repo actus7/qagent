@@ -50,13 +50,18 @@ const requestFrameSchema = z
   })
   .strict();
 
+// The bridge cancels a timed-out run_task with origin 'mcp', so a panel task is never hit by that cancel.
+const cancelTaskParamsSchema = z.object({ origin: z.enum(['mcp']).optional() }).strict();
+
 export type RunTaskParams = z.infer<typeof runTaskParamsSchema>;
+export type CancelTaskParams = z.infer<typeof cancelTaskParamsSchema>;
 export type RunActionParams = z.infer<typeof runActionParamsSchema>;
 
 export type ParsedBridgeRequest =
   | { id: string; method: 'run_task'; params: RunTaskParams }
   | { id: string; method: 'run_action'; params: RunActionParams }
-  | { id: string; method: 'list_tabs' | 'get_status' | 'cancel_task' | 'list_actions'; params: Record<string, never> };
+  | { id: string; method: 'cancel_task'; params: CancelTaskParams }
+  | { id: string; method: 'list_tabs' | 'get_status' | 'list_actions'; params: Record<string, never> };
 
 export class McpBridgeError extends Error {
   constructor(
@@ -68,7 +73,7 @@ export class McpBridgeError extends Error {
   }
 }
 
-const EMPTY_PARAM_METHODS = ['list_tabs', 'get_status', 'cancel_task', 'list_actions'] as const;
+const EMPTY_PARAM_METHODS = ['list_tabs', 'get_status', 'list_actions'] as const;
 
 /** Returns the request id when the frame carries a usable one, so an error can still be answered. */
 export function extractRequestId(raw: unknown): string | null {
@@ -104,6 +109,11 @@ export function parseBridgeRequest(text: string): ParsedBridgeRequest {
     }
     return { id, method, params: parsed.data };
   }
+  if (method === 'cancel_task') {
+    const parsed = cancelTaskParamsSchema.safeParse(params);
+    if (!parsed.success) throw new McpBridgeError('INVALID_PARAMS', 'Unexpected parameters for cancel_task');
+    return { id, method, params: parsed.data };
+  }
   if (!(EMPTY_PARAM_METHODS as readonly McpBridgeMethod[]).includes(method)) {
     throw new McpBridgeError('INVALID_REQUEST', `Unsupported method: ${method}`);
   }
@@ -111,7 +121,7 @@ export function parseBridgeRequest(text: string): ParsedBridgeRequest {
   if (!parsed.success) {
     throw new McpBridgeError('INVALID_PARAMS', `Unexpected parameters for ${method}`);
   }
-  return { id, method: method as 'list_tabs' | 'get_status' | 'cancel_task' | 'list_actions', params: {} };
+  return { id, method: method as 'list_tabs' | 'get_status' | 'list_actions', params: {} };
 }
 
 export type { McpBridgeResponseFrame };

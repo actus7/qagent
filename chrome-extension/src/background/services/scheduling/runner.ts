@@ -3,8 +3,7 @@ import type { ScheduledTask, ScheduleRun, ScheduleRunOutcome } from '@extension/
 import type { SidePanelTaskCommand } from '@extension/shared';
 import { ExecutionState } from '../../agent/event/types';
 import { createLogger } from '../../log';
-import { prepareManagedTask } from '../managedPolicy';
-import { isAssistantTaskRunning, runAssistantTask } from '../../task/taskRunner';
+import { isBrowserBusy, runAssistantTask } from '../../task/taskRunner';
 import { decideScheduledRun } from './decision';
 import { syncScheduleAlarms } from './alarms';
 
@@ -112,7 +111,7 @@ function defaultScheduleRunDeps(): ScheduleRunDeps {
     getTask: id => scheduledTasksStore.getTask(id),
     saveTask: task => scheduledTasksStore.saveTask(task),
     appendRun: (id, run) => scheduledTasksStore.appendRun(id, run),
-    isBusy: () => isAssistantTaskRunning(),
+    isBusy: () => isBrowserBusy(),
     createSession: async (title, prompt) => {
       const session = await chatHistoryStore.createSession(title);
       await chatHistoryStore.addMessage(session.id, { actor: Actors.USER, content: prompt, timestamp: Date.now() });
@@ -126,8 +125,8 @@ function defaultScheduleRunDeps(): ScheduleRunDeps {
     },
     startTask: async command => {
       let finalState: string | null = null;
-      // Same managed-policy gate as the side panel and MCP entry points (provider checks).
-      await runAssistantTask(await prepareManagedTask(command), undefined, {
+      await runAssistantTask(command, undefined, {
+        origin: 'schedule',
         onFinished: state => {
           finalState = state;
         },

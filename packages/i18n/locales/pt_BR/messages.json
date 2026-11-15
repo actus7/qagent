@@ -388,12 +388,12 @@
   "options_general_header": {
     "message": "Geral"
   },
+  "options_general_language_desc": { "message": "Idioma da interface. Automático segue o idioma do navegador." },
   "options_general_maxSteps": {
     "message": "Máximo de Passos por Tarefa"
   },
-  "options_general_maxSteps_desc": {
-    "message": "Limite de passos por tarefa"
-  },
+  "options_general_maxSteps_desc": { "message": "Quantos passos o agente pode dar em uma tarefa antes de parar." },
+  "options_general_preferences_header": { "message": "Preferências" },
   "options_general_maxActions": {
     "message": "Máximo de Ações por Passo"
   },
@@ -421,9 +421,7 @@
   "options_general_planningInterval": {
     "message": "Frequência de Replanejamento"
   },
-  "options_general_planningInterval_desc": {
-    "message": "Reconsiderar e atualizar o plano a cada [Número] passos"
-  },
+  "options_general_planningInterval_desc": { "message": "Quantos passos o agente executa antes de revisar o plano. Valores menores revisam com mais frequência e usam mais chamadas ao modelo." },
   "options_general_minWaitPageLoad": {
     "message": "Tempo de Espera de Carregamento da Página"
   },
@@ -436,6 +434,9 @@
   "options_general_replayHistoricalTasks_desc": {
     "message": "Ativar o armazenamento e a reprodução do histórico de passos do agente (experimental, pode ter problemas)"
   },
+  "options_general_advanced_header": { "message": "Avançado" },
+  "options_general_advanced_desc": { "message": "Ajustes internos do agente. Os valores padrão funcionam para a maioria dos casos." },
+  "options_general_restoreDefaults": { "message": "Restaurar padrões" },
   "options_models_providers_header": {
     "message": "Provedores de LLM"
   },
@@ -451,9 +452,11 @@
   "options_models_providers_btnDelete": {
     "message": "Excluir"
   },
+  "options_models_providers_deleteConfirm": { "message": "Excluir o provedor \"$NAME$\"? Os modelos dele serão removidos dos agentes que os usam.", "placeholders": { "name": { "content": "$1", "example": "OpenAI" } } },
   "options_models_providers_setupInstructions": {
     "message": "Insira sua chave de API e clique em Salvar para configurá-la."
   },
+  "options_models_setup_navigatorAssigned": { "message": "Pronto! Modelo $MODEL$ selecionado como modelo principal. Volte ao painel para começar.", "placeholders": { "model": { "content": "$1", "example": "gpt-4o" } } },
   "options_models_providers_custom_name": {
     "message": "Nome"
   },
@@ -487,9 +490,9 @@
   "options_models_jev_header": {
     "message": "TypeSafe System One (Jev)"
   },
-  "options_models_jev_desc": {
-    "message": "Opcional. Com uma chave de API, o QAgent deixa o Jev decidir como tratar cada mensagem (responder, planejar ou executar) em milissegundos. Sem chave, valem as regras internas."
-  },
+  "options_models_jev_desc": { "message": "Atalhos opcionais que pulam chamadas ao modelo quando há alta certeza." },
+  "options_models_jev_autoClassify": { "message": "Atenção: salvar uma chave de API ativa a classificação automática de cada mensagem (conversa ou ação). Sem chave, nada muda." },
+  "options_models_advanced_header": { "message": "Avançado / Experimental" },
   "options_models_jev_apiKey": {
     "message": "Chave de API"
   },
@@ -502,9 +505,7 @@
   "options_models_jev_accel_header": {
     "message": "Acelerar com Jev"
   },
-  "options_models_jev_accel_desc": {
-    "message": "Cada chave começa desligada e precisa de uma chave de API. Quando o Jev não tem confiança, o LLM decide como antes."
-  },
+  "options_models_jev_accel_desc": { "message": "Cada chave começa desligada e precisa de uma chave de API. Quando o Jev não tem confiança, o modelo decide como antes." },
   "options_models_jev_accel_warning": {
     "message": "A última opção age sobre o conteúdo da página sem o LLM. Use-a apenas em sites em que você confia."
   },
@@ -529,9 +530,7 @@
   "options_models_jev_feature_toolRouting": {
     "message": "Direcionar ferramentas"
   },
-  "options_models_jev_feature_toolRouting_help": {
-    "message": "O Jev oferece ao navegador apenas os grupos de ações que a tarefa precisa, deixando cada chamada ao LLM menor. As ações principais sempre ficam."
-  },
+  "options_models_jev_feature_toolRouting_help": { "message": "O Jev libera para o agente só os grupos de ações que a tarefa precisa, deixando cada chamada ao modelo menor. As ações principais sempre ficam." },
   "options_models_jev_feature_plannerSkip": {
     "message": "Pular o planejador em passos únicos"
   },
@@ -541,9 +540,7 @@
   "options_models_jev_feature_pluginRouting": {
     "message": "Sugerir plugins e fluxos"
   },
-  "options_models_jev_feature_pluginRouting_help": {
-    "message": "O Jev escolhe uma ferramenta de plugin ou um fluxo salvo compatível e a sugere ao primeiro passo do navegador. Os argumentos ainda vêm do LLM."
-  },
+  "options_models_jev_feature_pluginRouting_help": { "message": "O Jev escolhe uma ferramenta de plugin ou um fluxo salvo compatível e a sugere ao primeiro passo da tarefa. Os argumentos ainda vêm do modelo." },
   "options_models_jev_feature_elementFastPath": {
     "message": "Agir em elementos sem o LLM"
   },
@@ -556,27 +553,25 @@
   "options_models_speechToText_header": {
     "message": "Modelo de Fala para Texto"
   },
-  "options_models_agents_navigator": {
-    "message": "Navega em sites, executa passos de teste e verifica resultados"
-  },
-  "options_models_agents_planner": {
-    "message": "Desenvolve estratégias de teste e divide requisitos em casos de teste"
-  },
+  "options_models_agents_navigator": { "message": "Executa a tarefa no navegador: abre sites, clica, preenche campos e verifica os resultados." },
+  "options_models_agents_planner": { "message": "Divide a tarefa em etapas antes de executar. Se ficar vazio, o modelo principal faz o planejamento." },
+  "options_models_agents_navigator_title": { "message": "Modelo principal" },
+  "options_models_agents_planner_title": { "message": "Modelo de planejamento (opcional — usa o principal se vazio)" },
   "options_models_labels_model": {
     "message": "Modelo"
   },
-  "options_models_labels_temperature": {
-    "message": "Temperatura"
-  },
-  "options_models_labels_topP": {
-    "message": "Top P"
-  },
-  "options_models_labels_reasoning": {
-    "message": "Raciocínio"
-  },
+  "options_models_labels_temperature": { "message": "Criatividade (temperatura)" },
+  "options_models_labels_topP": { "message": "Variedade (Top P)" },
+  "options_models_labels_reasoning": { "message": "Esforço de raciocínio" },
+  "options_models_params_summary": { "message": "Parâmetros avançados" },
+  "options_models_params_temperature_desc": { "message": "Valores baixos deixam as respostas mais previsíveis; valores altos, mais variadas. Para testes, mantenha baixo." },
+  "options_models_params_topP_desc": { "message": "Limita quais palavras o modelo considera a cada passo. Deixe no padrão se não tiver certeza." },
+  "options_models_params_rpm_desc": { "message": "Máximo de chamadas por minuto a este modelo. Reduza se o provedor limitar seu uso." },
+  "options_models_params_reasoning_desc": { "message": "Quanto o modelo pensa antes de responder. Mais esforço é mais lento e custa mais." },
   "options_models_stt_desc": {
     "message": "Configure o modelo Gemini usado para converter fala em texto ao usar o recurso de microfone."
   },
+  "options_models_stt_requiresGemini": { "message": "Requer um provedor Gemini. Adicione um provedor Gemini acima para usar este recurso." },
   "options_models_catalog_fetchButton": {
     "message": "Buscar modelos do provedor"
   },
@@ -763,14 +758,15 @@
       }
     }
   },
-  "bg_setup_noNavigatorModel": {
-    "message": "Por favor, escolha um modelo para o navegador nas configurações primeiro"
-  },
+  "bg_setup_noNavigatorModel": { "message": "Escolha um modelo principal em Configurações → Modelos." },
   "exec_errors_maxStepsReached": {
     "message": "Máximo de passos atingido"
   },
   "exec_errors_maxFailuresReached": {
     "message": "Máximo de falhas atingido"
+  },
+  "exec_errors_taskReportedFailure": {
+    "message": "O agente terminou sem atingir o objetivo."
   },
   "exec_errors_loopDetected": {
     "message": "Loop de navegação detectado. Refine a tarefa com instruções mais específicas."
@@ -1239,9 +1235,7 @@
   "settings_language_auto": {
     "message": "Automático (Padrão do Navegador)"
   },
-  "settings_advanced": {
-    "message": "Configurações Avançadas"
-  },
+  "settings_advanced": { "message": "Todas as configurações" },
   "settings_debugMode": {
     "message": "Modo Debug"
   },
@@ -1263,9 +1257,7 @@
   "options_models_labels_reasoningEffort_high": {
     "message": "Alto"
   },
-  "options_models_labels_rpm": {
-    "message": "RPM"
-  },
+  "options_models_labels_rpm": { "message": "Requisições por minuto" },
   "options_models_labels_requestsPerMinuteUnit": {
     "message": "Requisições/min"
   },
@@ -1389,6 +1381,9 @@
   "options_general_testNotification": { "message": "Testar notificação" },
   "options_general_testNotification_title": { "message": "QAgent" },
   "options_general_testNotification_body": { "message": "As notificações estão funcionando." },
+  "options_general_privacy_header": { "message": "Privacidade" },
+  "options_general_analytics": { "message": "Enviar estatísticas de uso anônimas" },
+  "options_general_analytics_desc": { "message": "Envia início, conclusão, falha e cancelamento de tarefas e o domínio dos sites visitados (ex.: exemplo.com). Não envia URLs completas nem conteúdo das páginas." },
   "bg_notify_completedTitle": { "message": "Tarefa concluída" },
   "bg_notify_failedTitle": { "message": "Tarefa falhou" },
   "bg_notify_fallbackBody": { "message": "Abra o painel lateral do QAgent para ver os detalhes." },
@@ -1765,9 +1760,7 @@
   "chat_managed_notice": {
     "message": "Gerenciado pela sua organização"
   },
-  "options_mcp_header": {
-    "message": "Controle por clientes MCP"
-  },
+  "options_mcp_header": { "message": "Controle por clientes MCP (Claude Code, Codex)" },
   "options_mcp_desc": {
     "message": "Permite que Claude Code, Codex CLI ou outro cliente MCP local execute tarefas no QAgent. Desligado por padrão."
   },
@@ -1786,12 +1779,8 @@
   "options_mcp_port": {
     "message": "Porta"
   },
-  "options_mcp_token": {
-    "message": "Token"
-  },
-  "options_mcp_token_desc": {
-    "message": "Segredo compartilhado com o servidor MCP (QAGENT_MCP_TOKEN). Fica somente neste navegador."
-  },
+  "options_mcp_token": { "message": "Token de acesso" },
+  "options_mcp_token_desc": { "message": "Senha compartilhada entre o QAgent e o servidor MCP (QAGENT_MCP_TOKEN). Fica somente neste navegador." },
   "options_mcp_token_generate": {
     "message": "Gerar token"
   },
@@ -1810,6 +1799,7 @@
   "options_mcp_setup_copy": {
     "message": "Copiar instruções"
   },
+  "options_mcp_setupPrompt": { "message": "Configure a ponte do QAgent neste computador para que você possa controlar meu navegador pela extensão QAgent.\n\n1. Se o comando `qagent` não existir, instale-o a partir da raiz do repositório QAgent: `pnpm -F @qagent/bridge build` e depois `npm install -g ./packages/bridge`.\n2. Salve o token compartilhado: defina o campo \"token\" de ~/.qagent/config.json como $TOKEN$ (crie o arquivo se preciso; mantenha os outros campos).\n3. O daemon inicia sozinho quando o Claude Code ou o Codex abre o servidor MCP (`qagent mcp`) e fica em segundo plano. Depois rode `qagent status` e confirme que \"extensionConnected\" é true.\n4. Registre o servidor MCP, se ainda não estiver registrado: `claude mcp add qagent -- qagent mcp` (no Windows: `claude mcp add qagent -- cmd /c qagent mcp`, pelo PowerShell ou cmd, porque o Git Bash converte `/c` em caminho). Para o Codex: `codex mcp add qagent -- qagent mcp`.\n5. Me avise para reiniciar esta sessão, para que as ferramentas qagent carreguem. Depois use-as (page_info, page_click, page_fill, qagent_run_task...) para controlar o navegador.", "placeholders": { "token": { "content": "$1", "example": "a1b2…" } } },
   "act_host_start": {
     "message": "Executando $LABEL$",
     "placeholders": {
@@ -1837,9 +1827,7 @@
       }
     }
   },
-  "bg_mcp_notConnected": {
-    "message": "A ponte do QAgent não está conectada. Inicie o daemon com \"qagent start\" e ative a ponte MCP nas opções."
-  },
+  "bg_mcp_notConnected": { "message": "A ponte do QAgent não está conectada. O daemon inicia sozinho quando o Claude Code ou o Codex abre o servidor MCP \"qagent mcp\". Confira também se a ponte MCP está ativada nas opções." },
   "bg_mcp_hostTimeout": {
     "message": "A ponte não respondeu a tempo."
   },
@@ -1852,6 +1840,9 @@
   "options_mcp_cli_off": {
     "message": "Desligado (agente interno)"
   },
+  "options_mcp_cli_claude": { "message": "Claude Code" },
+  "options_mcp_cli_codex": { "message": "Codex" },
+  "options_mcp_cli_warning": { "message": "Atenção: Claude Code e Codex rodam neste computador e recebem as tarefas do QAgent. Eles podem executar comandos no seu sistema. Ative apenas se confiar neles." },
   "options_mcp_status_label": {
     "message": "Status da ponte"
   },
@@ -1935,7 +1926,7 @@
   "options_schedule_mode_act": { "message": "Agir" },
   "options_schedule_mode_plan": { "message": "Planejar" },
   "options_schedule_mode_chat": { "message": "Conversar" },
-  "options_schedule_field_prompt": { "message": "Prompt" },
+  "options_schedule_field_prompt": { "message": "Instrução" },
   "options_schedule_field_prompt_hint": {
     "message": "O que o agente deve fazer, ex.: \"Verificar se a página de checkout carrega\""
   },
@@ -2188,11 +2179,9 @@
     "message": "Checklist: $DONE$ de $TOTAL$ concluídos",
     "placeholders": { "done": { "content": "$1", "example": "DONE" }, "total": { "content": "$2", "example": "TOTAL" } }
   },
-  "options_tabs_mcp": { "message": "MCP" },
-  "options_mcpServers_header": { "message": "Servidores MCP" },
-  "options_mcp_intro": {
-    "message": "Servidores MCP remotos (Streamable HTTP). O agente pode listar as ferramentas e chamá-las durante as tarefas."
-  },
+  "options_tabs_mcp": { "message": "Integrações" },
+  "options_mcpServers_header": { "message": "Servidores MCP (ferramentas extras)" },
+  "options_mcp_intro": { "message": "MCP é um padrão que conecta ferramentas externas ao agente. Adicione servidores MCP remotos pelo endereço HTTP (URL). O agente lista as ferramentas e as usa durante as tarefas." },
   "options_mcp_btnNew": { "message": "Adicionar servidor" },
   "options_mcp_btnEdit": { "message": "Editar" },
   "options_mcp_btnDelete": { "message": "Excluir" },

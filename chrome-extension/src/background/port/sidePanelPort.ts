@@ -8,7 +8,7 @@ import { hideOverlay } from '../overlay/overlayMessaging';
 import { createLogger } from '../log';
 import { openAgentPanel } from '../services/agent-panel';
 import { runtimeStore } from '../state/runtimeStore';
-import { cancelActiveTask, isAssistantTaskRunning } from '../task/taskRunner';
+import { activeTaskOrigin, cancelActiveTask } from '../task/taskRunner';
 import { routeSidePanelCommand } from './commandRouter';
 
 const logger = createLogger('background');
@@ -74,14 +74,15 @@ export function registerSidePanelPortListener(): void {
     });
 
     port.onDisconnect.addListener(() => {
-      // this event is also triggered when the side panel is closed, so we need to cancel the task
+      // Also fired when the panel is closed: only a task the panel started is cancelled, never an MCP or scheduled one.
       logger.info('Side panel disconnected');
       const { currentPort, setPort } = runtimeStore.getState();
       if (currentPort !== port) return;
       setPort(null);
+      if (activeTaskOrigin() !== 'panel') return;
       void cancelActiveTask();
-      // A task's overlay goes with the panel; one an MCP client shows stays up while it keeps driving the page.
-      if (isAssistantTaskRunning()) hideOverlay();
+      // The panel task's overlay goes with it; one an MCP client shows stays up while it keeps driving the page.
+      hideOverlay();
     });
   });
 }

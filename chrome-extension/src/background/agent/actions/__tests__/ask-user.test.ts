@@ -4,14 +4,14 @@ import type { AgentEvent } from '../../event/types';
 import { Actors, ExecutionState } from '../../event/types';
 import { createAskUserAction } from '../ask-user';
 
-function createContext() {
+function createContext(options: { interactive?: boolean } = {}) {
   const emitted: AgentEvent[] = [];
   const eventManager = {
     emit: async (event: AgentEvent) => {
       emitted.push(event);
     },
   };
-  const context = new AgentContext('task-1', {} as never, {} as never, eventManager as never, {});
+  const context = new AgentContext('task-1', {} as never, {} as never, eventManager as never, options);
   return { context, emitted };
 }
 
@@ -42,6 +42,16 @@ describe('ask_user action', () => {
     const result = await pending;
 
     expect(result.extractedContent).toContain('did not answer');
+  });
+
+  it('fails fast instead of waiting when nobody can answer (MCP or scheduled run)', async () => {
+    const { context, emitted } = createContext({ interactive: false });
+    const action = createAskUserAction(context);
+
+    const result = await action.call({ question: 'Which plan?' });
+
+    expect(result.error).toContain('No user is available');
+    expect(emitted).toHaveLength(0);
   });
 
   it('drops an answer that arrives when no question is waiting', () => {
