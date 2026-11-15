@@ -160,6 +160,16 @@ export function useAgentModelSettings() {
     }
   };
 
+  /** Sets the agent's model only when the agent has none yet. Returns true when it was set. */
+  const assignModelIfUnset = async (agentName: AgentNameEnum, modelValue: string): Promise<boolean> => {
+    const stored = await agentModelStore.getAgentModel(agentName);
+    if (stored) {
+      return false;
+    }
+    await handleModelChange(agentName, modelValue);
+    return true;
+  };
+
   const handleReasoningEffortChange = async (agentName: AgentNameEnum, value: ReasoningEffort) => {
     setReasoningEffort(prev => ({ ...prev, [agentName]: value }));
 
@@ -250,6 +260,7 @@ export function useAgentModelSettings() {
     modelParameters,
     reasoningEffort,
     handleModelChange,
+    assignModelIfUnset,
     handleReasoningEffortChange,
     handleParameterChange,
     reloadAgentModels,

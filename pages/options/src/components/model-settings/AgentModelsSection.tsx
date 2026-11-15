@@ -12,7 +12,7 @@ interface AgentModelsSectionProps {
   agentSettings: AgentModelSettings;
 }
 
-/** "Agent models" card: one selector per agent (Planner, then Navigator). */
+/** "Model selection" card: the required main (Navigator) model first, then the optional planning model. */
 export function AgentModelsSection({
   availableModels,
   catalogProviders,
@@ -25,7 +25,7 @@ export function AgentModelsSection({
     <div className={SECTION_CARD_CLASS}>
       <h2 className="mb-4 text-left text-xl font-semibold text-foreground">{t('options_models_selection_header')}</h2>
       <div className="space-y-4">
-        {[AgentNameEnum.Planner, AgentNameEnum.Navigator].map(agentName => (
+        {[AgentNameEnum.Navigator, AgentNameEnum.Planner].map(agentName => (
           <div key={agentName}>
             <AgentModelSelector
               agentName={agentName}

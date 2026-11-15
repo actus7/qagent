@@ -8,7 +8,7 @@ import {
   type JevConfig,
   type JevFeature,
 } from '@extension/storage';
-import { PANEL_CLASS, SECTION_CARD_CLASS, TEXT_INPUT_CLASS } from './constants';
+import { PANEL_CLASS, TEXT_INPUT_CLASS } from './constants';
 
 const FEATURE_LABEL_KEYS = {
   doneCheck: 'options_models_jev_feature_doneCheck',
@@ -29,7 +29,7 @@ const FEATURE_HELP_KEYS = {
 /** The two boldest options act on page content without the LLM, so they are marked as such. */
 const BOLD_FEATURES: readonly JevFeature[] = ['elementFastPath'];
 
-/** Key and model card, plus the opt-in acceleration switches. Each switch only applies when a key is saved. */
+/** Key and model, plus the opt-in acceleration switches. Rendered inside the collapsed "Advanced / Experimental" area. */
 export function JevSection() {
   const [config, setConfig] = useState<JevConfig>(DEFAULT_JEV_CONFIG);
   const [draft, setDraft] = useState<JevConfig>(DEFAULT_JEV_CONFIG);
@@ -66,9 +66,10 @@ export function JevSection() {
   const enabled = config.apiKey.length > 0;
 
   return (
-    <div className={SECTION_CARD_CLASS}>
-      <h2 className="mb-1 text-left text-xl font-semibold text-foreground">{t('options_models_jev_header')}</h2>
-      <p className="mb-4 text-sm text-muted-foreground">{t('options_models_jev_desc')}</p>
+    <div>
+      <h3 className="mb-1 text-left text-lg font-semibold text-foreground">{t('options_models_jev_header')}</h3>
+      <p className="mb-2 text-sm text-muted-foreground">{t('options_models_jev_desc')}</p>
+      <p className="mb-4 text-sm font-medium text-destructive">{t('options_models_jev_autoClassify')}</p>
 
       <div className={`${PANEL_CLASS} space-y-3`}>
         <div className="flex items-center gap-3">

@@ -20,16 +20,8 @@ function generateToken(): string {
 }
 
 /** Instructions the user pastes into a CLI agent chat so the agent pairs the `qagent` bridge and registers its MCP server. */
-function buildAgentSetupPrompt(token: string, port: number): string {
-  return [
-    'Set up the QAgent browser bridge on this machine so you can drive my browser through the QAgent extension.',
-    '',
-    '1. If the `qagent` command is missing, install it from the QAgent repository root: `pnpm -F @qagent/bridge build`, then `npm install -g ./packages/bridge`.',
-    `2. Store the shared token: set the "token" field of ~/.qagent/config.json to ${token} (create the file if needed; keep other fields).`,
-    `3. Start the daemon in the background and leave it running: \`qagent start --port ${port}\`. Then run \`qagent status\` and confirm "extensionConnected" is true.`,
-    '4. Register the MCP server, if not registered yet: `claude mcp add qagent -- qagent mcp` (on Windows: `claude mcp add qagent -- cmd /c qagent mcp`, run from PowerShell or cmd, since Git Bash rewrites `/c` into a path). For Codex: `codex mcp add qagent -- qagent mcp`.',
-    '5. Tell me to restart this session so the qagent tools load. After that, use them (page_info, page_click, page_fill, qagent_run_task...) to drive the browser.',
-  ].join('\n');
+function buildAgentSetupPrompt(token: string): string {
+  return t('options_mcp_setupPrompt', [token]);
 }
 
 /** Opt-in control of the extension by local MCP clients. Off by default; host is fixed to loopback. */
@@ -110,7 +102,7 @@ export const McpBridgeSettings = () => {
 
   const onCopySetup = async () => {
     try {
-      await navigator.clipboard.writeText(buildAgentSetupPrompt(config.token, config.port));
+      await navigator.clipboard.writeText(buildAgentSetupPrompt(config.token));
       setSetupCopied(true);
     } catch (error) {
       console.error('Failed to copy MCP agent setup instructions:', error);
@@ -118,7 +110,7 @@ export const McpBridgeSettings = () => {
   };
 
   return (
-    <div className="mt-6 rounded-lg border border-border bg-card p-6 text-left shadow-xs">
+    <div className="rounded-lg border border-border bg-card p-6 text-left shadow-xs">
       <h2 className="mb-2 text-xl font-semibold text-foreground">{t('options_mcp_header')}</h2>
       <p className="mb-4 text-sm font-normal text-muted-foreground">{t('options_mcp_desc')}</p>
 
@@ -172,20 +164,23 @@ export const McpBridgeSettings = () => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-medium text-foreground">{t('options_mcp_cli_label')}</h3>
-            <p className="text-sm font-normal text-muted-foreground">{t('options_mcp_cli_desc')}</p>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-medium text-foreground">{t('options_mcp_cli_label')}</h3>
+              <p className="text-sm font-normal text-muted-foreground">{t('options_mcp_cli_desc')}</p>
+            </div>
+            <select
+              id="mcpBridgeCliAgent"
+              value={config.cliAgent}
+              onChange={e => void save({ cliAgent: e.target.value as McpBridgeCliAgent })}
+              className={inputClass}>
+              <option value="off">{t('options_mcp_cli_off')}</option>
+              <option value="claude">{t('options_mcp_cli_claude')}</option>
+              <option value="codex">{t('options_mcp_cli_codex')}</option>
+            </select>
           </div>
-          <select
-            id="mcpBridgeCliAgent"
-            value={config.cliAgent}
-            onChange={e => void save({ cliAgent: e.target.value as McpBridgeCliAgent })}
-            className={inputClass}>
-            <option value="off">{t('options_mcp_cli_off')}</option>
-            <option value="claude">Claude Code</option>
-            <option value="codex">Codex</option>
-          </select>
+          <p className="text-sm font-medium text-destructive">{t('options_mcp_cli_warning')}</p>
         </div>
 
         <div className="flex items-center justify-between">

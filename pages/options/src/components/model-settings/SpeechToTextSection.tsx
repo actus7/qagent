@@ -19,13 +19,17 @@ export function SpeechToTextSection({
   onModelChange,
 }: SpeechToTextSectionProps) {
   const geminiModels = availableModels.filter(({ provider }) => providers[provider]?.type === ProviderTypeEnum.Gemini);
+  const hasGeminiModels = geminiModels.length > 0;
 
   return (
     <div className={SECTION_CARD_CLASS}>
       <h2 className="mb-4 text-left text-xl font-semibold text-foreground">
         {t('options_models_speechToText_header')}
       </h2>
-      <p className="mb-4 text-sm text-muted-foreground">{t('options_models_stt_desc')}</p>
+      <p className="mb-2 text-sm text-muted-foreground">{t('options_models_stt_desc')}</p>
+      {!hasGeminiModels && (
+        <p className="mb-4 text-sm font-medium text-destructive">{t('options_models_stt_requiresGemini')}</p>
+      )}
 
       <div className={PANEL_CLASS}>
         <div className="flex items-center">
@@ -35,6 +39,7 @@ export function SpeechToTextSection({
           <select
             id="speech-to-text-model"
             className={SELECT_CLASS}
+            disabled={!hasGeminiModels}
             value={selectedModel}
             onChange={e => onModelChange(e.target.value)}>
             <option value="">{t('options_models_chooseModel')}</option>

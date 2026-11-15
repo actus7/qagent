@@ -23,6 +23,8 @@ import type { AvailableModel, CatalogProviderEntry, ProviderMap } from './types'
 interface UseProviderSettingsOptions {
   /** Called when agents were reset because the provider or one of its models was removed. */
   onAgentModelsReset?: () => void;
+  /** Sets the main (Navigator) model when it is still empty. Resolves true when it was set. */
+  assignDefaultNavigatorModel?: (modelValue: string) => Promise<boolean>;
 }
 
 async function loadAvailableModels(): Promise<AvailableModel[]> {
@@ -40,8 +42,12 @@ function scrollToProviderSoon(providerId: string): void {
   }, PROVIDER_SCROLL_DELAY_MS);
 }
 
-export function useProviderSettings({ onAgentModelsReset }: UseProviderSettingsOptions = {}) {
+export function useProviderSettings({
+  onAgentModelsReset,
+  assignDefaultNavigatorModel,
+}: UseProviderSettingsOptions = {}) {
   const [providers, setProviders] = useState<ProviderMap>({});
+  const [setupNotice, setSetupNotice] = useState<string | null>(null);
   const [modifiedProviders, setModifiedProviders] = useState<Set<string>>(() => new Set());
   const [providersFromStorage, setProvidersFromStorage] = useState<Set<string>>(() => new Set());
   const [newModelInputs, setNewModelInputs] = useState<Record<string, string>>({});
@@ -229,6 +235,20 @@ export function useProviderSettings({ onAgentModelsReset }: UseProviderSettingsO
     }
   };
 
+  /** Picks the provider's first model as the main model when none is set, so the chat is usable right away. */
+  const selectFirstModelIfNeeded = async (providerId: string, keepModelNames: string[]) => {
+    const [firstModel] = keepModelNames;
+    if (!firstModel || !assignDefaultNavigatorModel) {
+      return;
+    }
+    try {
+      const assigned = await assignDefaultNavigatorModel(`${providerId}>${firstModel}`);
+      setSetupNotice(assigned ? t('options_models_setup_navigatorAssigned', [firstModel]) : null);
+    } catch (error) {
+      console.error('Error selecting the default main model:', error);
+    }
+  };
+
   /** `modelNamesOverride` lets the model catalog confirm a selection in the same save. */
   const handleSave = async (providerId: string, modelNamesOverride?: string[]) => {
     const current = providers[providerId];
@@ -255,6 +275,8 @@ export function useProviderSettings({ onAgentModelsReset }: UseProviderSettingsO
           ? (payloadToSave.azureDeploymentNames ?? [])
           : (payloadToSave.modelNames ?? []);
       await notifyIfAgentsReset(providerId, keepModelNames);
+      setSetupNotice(null);
+      await selectFirstModelIfNeeded(providerId, keepModelNames);
 
       setProviders(prev => ({ ...prev, [providerId]: config }));
       setNewModelInputs(prev => ({ ...prev, [providerId]: '' }));
@@ -273,6 +295,11 @@ export function useProviderSettings({ onAgentModelsReset }: UseProviderSettingsO
   };
 
   const handleDelete = async (providerId: string) => {
+    const name = providers[providerId]?.name || providerId;
+    if (!window.confirm(t('options_models_providers_deleteConfirm', [name]))) {
+      return;
+    }
+    setSetupNotice(null);
     try {
       await llmProviderStore.removeProvider(providerId);
       await notifyIfAgentsReset(providerId, []);
@@ -407,6 +434,7 @@ export function useProviderSettings({ onAgentModelsReset }: UseProviderSettingsO
     visibleApiKeys,
     availableModels,
     sortedProviders,
+    setupNotice,
     isProviderSelectorOpen,
     toggleProviderSelector: () => setIsProviderSelectorOpen(prev => !prev),
     handleApiKeyChange,

@@ -31,6 +31,11 @@ const McpServersTab = lazy(async () => {
   return { default: module.McpServersSettings };
 });
 
+const McpBridgeTab = lazy(async () => {
+  const module = await import('./components/McpBridgeSettings');
+  return { default: module.McpBridgeSettings };
+});
+
 const Options = () => {
   const { currentLocale } = useLanguage();
   // Applies the `.dark` class to <html>; the token CSS and every component read from it.
@@ -59,7 +64,12 @@ const Options = () => {
       case 'plugins':
         return <BrowserPluginsTab />;
       case 'mcp':
-        return <McpServersTab />;
+        return (
+          <div className="space-y-6">
+            <McpServersTab />
+            <McpBridgeTab />
+          </div>
+        );
       default:
         return null;
     }

@@ -16,6 +16,7 @@ export const BASE_URL_PROVIDER_TYPES: readonly ProviderTypeEnum[] = [
 
 export const SECTION_CARD_CLASS = 'rounded-lg border border-border bg-card p-6 text-left shadow-xs';
 export const PANEL_CLASS = 'rounded-lg border border-border bg-muted p-4';
+export const PARAMS_DETAILS_CLASS = 'rounded-md border border-border bg-card p-3';
 export const FIELD_LABEL_CLASS = 'w-20 text-sm font-medium text-foreground';
 export const SELECT_CLASS = 'flex-1 rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground';
 export const TEXT_INPUT_CLASS =
