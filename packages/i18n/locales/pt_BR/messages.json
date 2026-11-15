@@ -2444,5 +2444,17 @@
     "placeholders": {
       "error": { "content": "$1", "example": "elemento coberto por div#banner" }
     }
+  },
+  "overlay_pilot_driving": {
+    "message": "pilotando o QAgent"
+  },
+  "overlay_pilot_self": {
+    "message": "no controle"
+  },
+  "overlay_pilot_external": {
+    "message": "Agente externo"
+  },
+  "overlay_stop": {
+    "message": "Parar agente"
   }
 }

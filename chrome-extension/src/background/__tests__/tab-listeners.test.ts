@@ -55,7 +55,10 @@ describe('overlay re-injection on tab updates', () => {
     await completeUpdate(7);
     expect(mocks.sendOverlayMessage).not.toHaveBeenCalled();
     vi.advanceTimersByTime(500);
-    expect(mocks.sendOverlayMessage).toHaveBeenCalledWith(7, { type: 'qagent:overlay:show', driver: 'claude' });
+    expect(mocks.sendOverlayMessage).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ type: 'qagent:overlay:show', driver: 'claude', pilotName: 'Claude' }),
+    );
   });
 
   it('cancels the pending re-injection when a newer update arrives for the same tab', async () => {
@@ -77,6 +80,9 @@ describe('overlay re-injection on tab updates', () => {
     await completeUpdate(7);
     await onUpdated(8, { status: 'loading' }, { url: 'https://other.example' });
     vi.advanceTimersByTime(500);
-    expect(mocks.sendOverlayMessage).toHaveBeenCalledWith(7, { type: 'qagent:overlay:show', driver: 'claude' });
+    expect(mocks.sendOverlayMessage).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ type: 'qagent:overlay:show', driver: 'claude', pilotName: 'Claude' }),
+    );
   });
 });

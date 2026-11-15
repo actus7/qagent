@@ -33,7 +33,13 @@ describe('showOverlay and hideOverlay', () => {
   it('shows the overlay with its driver and records the tab and driver', () => {
     showOverlay(7, 'claude', 'page_click');
 
-    expect(sendMessage).toHaveBeenCalledWith(7, { type: 'qagent:overlay:show', driver: 'claude' });
+    expect(sendMessage).toHaveBeenCalledWith(7, {
+      type: 'qagent:overlay:show',
+      driver: 'claude',
+      pilotName: 'Claude',
+      pilotText: expect.any(String),
+      stopLabel: expect.any(String),
+    });
     expect(sendMessage).toHaveBeenCalledWith(7, { type: 'qagent:overlay:status', text: 'page_click' });
     expect(runtimeStore.getState()).toMatchObject({ overlayVisible: true, overlayTabId: 7, overlayDriver: 'claude' });
   });
@@ -45,7 +51,10 @@ describe('showOverlay and hideOverlay', () => {
     showOverlay(9, 'codex', 'page_info');
 
     expect(sendMessage).toHaveBeenCalledWith(7, { type: 'qagent:overlay:hide' });
-    expect(sendMessage).toHaveBeenCalledWith(9, { type: 'qagent:overlay:show', driver: 'codex' });
+    expect(sendMessage).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ type: 'qagent:overlay:show', driver: 'codex' }),
+    );
     expect(runtimeStore.getState().overlayTabId).toBe(9);
   });
 

@@ -1,6 +1,7 @@
 import { t } from '@extension/i18n';
 import { inferMode, isBackgroundRuntimeMessage } from '@extension/shared';
 import { createLogger } from '../log';
+import { overlayIdentity } from '../overlay/overlayDriver';
 import { runtimeStore } from '../state/runtimeStore';
 import { cancelActiveTask, isAssistantTaskRunning } from '../task/taskRunner';
 import { classifyMode } from '../services/mode-classifier';
@@ -88,7 +89,7 @@ export function registerRuntimeMessageListener(): void {
         active: shouldShowOverlay,
         statusText: shouldShowOverlay ? overlayStatusText : null,
         mode: overlayMode,
-        driver: overlayDriver,
+        ...overlayIdentity(overlayDriver),
       });
       return false;
     }

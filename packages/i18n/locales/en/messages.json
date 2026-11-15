@@ -2429,5 +2429,17 @@
     "placeholders": {
       "error": { "content": "$1", "example": "element is covered by div#banner" }
     }
+  },
+  "overlay_pilot_driving": {
+    "message": "piloting QAgent"
+  },
+  "overlay_pilot_self": {
+    "message": "in control"
+  },
+  "overlay_pilot_external": {
+    "message": "External agent"
+  },
+  "overlay_stop": {
+    "message": "Stop agent"
   }
 }

@@ -2413,5 +2413,17 @@
     "placeholders": {
       "error": { "content": "$1", "example": "element is covered by div#banner" }
     }
+  },
+  "overlay_pilot_driving": {
+    "message": "正在操控 QAgent"
+  },
+  "overlay_pilot_self": {
+    "message": "正在操作"
+  },
+  "overlay_pilot_external": {
+    "message": "外部代理"
+  },
+  "overlay_stop": {
+    "message": "停止代理"
   }
 }

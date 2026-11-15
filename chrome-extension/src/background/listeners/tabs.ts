@@ -1,5 +1,6 @@
 import { createLogger } from '../log';
 import { sendOverlayMessage } from '../overlay/overlayMessaging';
+import { overlayIdentity } from '../overlay/overlayDriver';
 import { browserContext, isAgentBrowserContext } from '../state/browserSession';
 import { runtimeStore } from '../state/runtimeStore';
 
@@ -31,7 +32,7 @@ export function registerTabListeners(): void {
         // Wait a bit for the content script to be ready
         const timer = setTimeout(() => {
           pendingOverlayReinjects.delete(tabId);
-          sendOverlayMessage(tabId, { type: 'qagent:overlay:show', driver: overlayDriver });
+          sendOverlayMessage(tabId, { type: 'qagent:overlay:show', ...overlayIdentity(overlayDriver) });
           sendOverlayMessage(tabId, { type: 'qagent:overlay:mode', mode: runtimeStore.getState().overlayMode });
           if (overlayStatusText) {
             sendOverlayMessage(tabId, {

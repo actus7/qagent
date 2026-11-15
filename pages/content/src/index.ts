@@ -19,7 +19,13 @@ interface OverlayMessage {
   y?: number;
   mode?: OverlayMode;
   driver?: string;
+  // Sent localized by the background (this bundle has no i18n package), see overlayIdentity.
+  pilotName?: string;
+  pilotText?: string;
+  stopLabel?: string;
 }
+
+type OverlayIdentity = Pick<OverlayMessage, 'driver' | 'pilotName' | 'pilotText' | 'stopLabel'>;
 
 // Pointer tip sits at the top-left of the arrow glyph (see the SVG in createOverlay).
 const CURSOR_TIP_X = 5;
@@ -31,6 +37,10 @@ const OVERLAY_FADE_MS = 300;
 let shadowHost: HTMLDivElement | null = null;
 let shadowRoot: ShadowRoot | null = null;
 let statusTextEl: HTMLSpanElement | null = null;
+let pilotEl: HTMLDivElement | null = null;
+let pilotNameEl: HTMLSpanElement | null = null;
+let pilotTextEl: HTMLSpanElement | null = null;
+let stopBtnEl: HTMLButtonElement | null = null;
 let borderEl: HTMLDivElement | null = null;
 let cursorEl: HTMLDivElement | null = null;
 // Last rendered cursor point; the next glide starts here.
@@ -74,17 +84,29 @@ function createOverlay(): void {
   // A page-wide input lock would also intercept trusted CDP mouse events sent by the agent.
   // Keep the indicator transparent to input; only the stop control receives pointer events.
 
+  // Identity tag at the top: who is piloting the browser. Hidden until the background names the driver.
+  pilotEl = document.createElement('div');
+  pilotEl.className = 'qagent-pilot';
+  pilotEl.hidden = true;
+  const pilotMark = document.createElement('span');
+  pilotMark.className = 'qagent-pilot-mark';
+  pilotMark.setAttribute('aria-hidden', 'true');
+  pilotNameEl = document.createElement('span');
+  pilotNameEl.className = 'qagent-pilot-name';
+  pilotTextEl = document.createElement('span');
+  pilotTextEl.className = 'qagent-pilot-text';
+  pilotEl.append(pilotMark, pilotNameEl, pilotTextEl);
+  shadowRoot.appendChild(pilotEl);
+
   // Status bar
   const statusBar = document.createElement('div');
   statusBar.className = 'qagent-status-bar';
 
-  // Spinner icon
-  const iconWrap = document.createElement('div');
-  iconWrap.className = 'qagent-status-icon';
-  const spinner = document.createElement('div');
-  spinner.className = 'qagent-spinner';
-  iconWrap.appendChild(spinner);
-  statusBar.appendChild(iconWrap);
+  // Activity indicator: a comet arc orbiting a glowing core (paused freezes it, see overlay.css)
+  const orbit = document.createElement('div');
+  orbit.className = 'qagent-orbit';
+  orbit.setAttribute('aria-hidden', 'true');
+  statusBar.appendChild(orbit);
 
   // Status text
   statusTextEl = document.createElement('span');
@@ -94,8 +116,10 @@ function createOverlay(): void {
 
   // Stop button
   const stopBtn = document.createElement('button');
+  stopBtnEl = stopBtn;
   stopBtn.className = 'qagent-stop-btn';
   stopBtn.title = 'Stop agent';
+  stopBtn.setAttribute('aria-label', stopBtn.title);
   stopBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`;
   stopBtn.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'qagent:cancel' }).catch(() => undefined);
@@ -128,16 +152,27 @@ function removeOverlay(): void {
   shadowHost = null;
   shadowRoot = null;
   statusTextEl = null;
+  pilotEl = null;
+  pilotNameEl = null;
+  pilotTextEl = null;
+  stopBtnEl = null;
   borderEl = null;
   cursorEl = null;
   cursorPoint = null;
   glideToken++;
 }
 
-/** Sets who drives the page; the overlay CSS derives its colours from this (see overlay.css). */
-function updateDriver(driver: string | undefined): void {
-  if (shadowHost && driver) {
-    shadowHost.dataset.driver = driver;
+/** Sets who drives the page: the colour key (overlay.css derives every tint from it) and the identity tag. */
+function updateIdentity({ driver, pilotName, pilotText, stopLabel }: OverlayIdentity): void {
+  if (shadowHost && driver) shadowHost.dataset.driver = driver;
+  if (pilotEl && pilotNameEl && pilotTextEl && pilotName) {
+    pilotNameEl.textContent = pilotName;
+    pilotTextEl.textContent = pilotText ?? '';
+    pilotEl.hidden = false;
+  }
+  if (stopBtnEl && stopLabel) {
+    stopBtnEl.title = stopLabel;
+    stopBtnEl.setAttribute('aria-label', stopLabel);
   }
 }
 
@@ -151,6 +186,8 @@ function updateMode(mode: OverlayMode): void {
   if (borderEl) {
     borderEl.dataset.mode = mode;
   }
+  // On the host too, so the identity tag and the activity indicator follow the mode (paused freezes them).
+  if (shadowHost) shadowHost.dataset.mode = mode;
 }
 
 function prefersReducedMotion(): boolean {
@@ -223,11 +260,10 @@ function createRipple(x: number, y: number): void {
   }, 700);
 }
 
-interface OverlayStateResponse {
+interface OverlayStateResponse extends OverlayIdentity {
   active?: boolean;
   statusText?: string | null;
   mode?: OverlayMode;
-  driver?: string;
 }
 
 async function syncOverlayStateFromBackground(): Promise<void> {
@@ -242,7 +278,7 @@ async function syncOverlayStateFromBackground(): Promise<void> {
     }
 
     createOverlay();
-    updateDriver(response.driver);
+    updateIdentity(response);
     if (response.statusText) {
       updateStatus(response.statusText);
     }
@@ -259,7 +295,7 @@ chrome.runtime.onMessage.addListener((message: OverlayMessage, _sender, sendResp
   switch (message.type) {
     case 'qagent:overlay:show':
       createOverlay();
-      updateDriver(message.driver);
+      updateIdentity(message);
       break;
     case 'qagent:overlay:hide':
       destroyOverlay();

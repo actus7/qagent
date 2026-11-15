@@ -1,6 +1,6 @@
 import { createLogger } from '../log';
 import { runtimeStore } from '../state/runtimeStore';
-import type { OverlayDriver } from './overlayDriver';
+import { overlayIdentity, type OverlayDriver } from './overlayDriver';
 import { isAutomatableWebUrl } from '../browser/web-page';
 
 const logger = createLogger('background');
@@ -105,7 +105,7 @@ export function showOverlay(tabId: number | null, driver: OverlayDriver, statusT
   store.setOverlayDriver(driver);
   store.setOverlayStatusText(statusText);
   store.setOverlayVisible(true);
-  sendOverlayMessage(tabId, { type: 'qagent:overlay:show', driver });
+  sendOverlayMessage(tabId, { type: 'qagent:overlay:show', ...overlayIdentity(driver) });
   sendOverlayMessage(tabId, { type: 'qagent:overlay:status', text: statusText });
 }
 

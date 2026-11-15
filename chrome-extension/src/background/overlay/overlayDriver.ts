@@ -1,3 +1,4 @@
+import { t } from '@extension/i18n';
 import type { McpBridgeCliRunner } from '@extension/shared';
 
 // Who is driving the browser. The page overlay shows it as a colour (see pages/content/src/overlay.css).
@@ -21,4 +22,29 @@ export function driverForMcpClient(clientName: string | undefined): OverlayDrive
   if (name.includes('claude')) return 'claude';
   if (name.includes('codex')) return 'codex';
   return 'external';
+}
+
+/** What the page overlay shows about its driver: the colour key, who is piloting, and the stop button label. */
+export interface OverlayIdentity {
+  driver: OverlayDriver;
+  pilotName: string;
+  pilotText: string;
+  stopLabel: string;
+}
+
+// Product names are not translated; only the phrase around them is.
+const PILOT_NAMES: Record<Exclude<OverlayDriver, 'external'>, string> = {
+  qagent: 'QAgent',
+  claude: 'Claude',
+  codex: 'Codex',
+};
+
+/** The overlay's identity tag, localized here because the content script bundle does not carry the i18n package. */
+export function overlayIdentity(driver: OverlayDriver): OverlayIdentity {
+  return {
+    driver,
+    pilotName: driver === 'external' ? t('overlay_pilot_external') : PILOT_NAMES[driver],
+    pilotText: driver === 'qagent' ? t('overlay_pilot_self') : t('overlay_pilot_driving'),
+    stopLabel: t('overlay_stop'),
+  };
 }
