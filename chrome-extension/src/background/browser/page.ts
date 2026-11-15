@@ -1046,14 +1046,15 @@ ${wrapUntrustedContent(dialog.message())}`,
         (selector: string | null, index: number, fallback: string, tag: string, text: string) => {
           const el = document.querySelectorAll<HTMLElement>(selector ?? fallback)[index];
           if (!el || el.tagName.toLowerCase() !== tag) return null;
-          const current = (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+          // Same rule as the candidate text: an empty aria-label falls back to the element's text.
+          const current = (el.getAttribute('aria-label')?.trim() || el.textContent || '').replace(/\s+/g, ' ').trim();
           const named = [
             current,
             el.getAttribute('placeholder'),
             el.getAttribute('title'),
             (el as HTMLInputElement).value,
           ];
-          return !text || named.some(value => value?.trim().includes(text)) ? el : null;
+          return !text || named.some(value => value?.replace(/\s+/g, ' ').trim() === text) ? el : null;
         },
         spec.selector ?? null,
         position,

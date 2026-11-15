@@ -29,11 +29,27 @@ export function describeTargetSpec(spec: TargetSpec): string {
   return JSON.stringify(spec);
 }
 
+// Text match quality, best first: the whole text, then whole words ("Save" in "Save draft"), then any substring.
+const TEXT_EXACT = 2;
+const TEXT_WORDS = 1;
+const TEXT_SUBSTRING = 0;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function textMatchQuality(text: string, wanted: string): number {
+  if (text === wanted) return TEXT_EXACT;
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(wanted)}($|[^\\p{L}\\p{N}])`, 'u').test(text)
+    ? TEXT_WORDS
+    : TEXT_SUBSTRING;
+}
+
 /**
- * Candidates that satisfy role and text, best first: an exact text match beats one that only contains the text,
- * and a visible candidate beats a hidden one. Only the best tier is kept, in document order, so `nth` counts
- * among the best matches. An outer match that wraps another match is dropped, so `text: "Save"` picks the button,
- * not its wrapper.
+ * Candidates that satisfy role and text, best first: an exact text match beats a whole-word match, which beats one
+ * that only contains the text, and a visible candidate beats a hidden one. Only the best tier is kept, in document
+ * order, so `nth` counts among the best matches. An outer match that wraps another match is dropped, so
+ * `text: "Save"` picks the button, not its wrapper.
  */
 export function matchTargetIndexes(
   candidates: TargetCandidate[],
@@ -48,8 +64,8 @@ export function matchTargetIndexes(
     if (wantedRole && candidate.role !== wantedRole && candidate.tag !== wantedRole) return;
     const text = candidate.text.toLowerCase();
     if (wantedText && !text.includes(wantedText)) return;
-    const exact = wantedText && text === wantedText ? 1 : 0;
-    matched.push({ index, rank: exact * 2 + (candidate.visible ? 1 : 0) });
+    const quality = wantedText ? textMatchQuality(text, wantedText) : TEXT_EXACT;
+    matched.push({ index, rank: quality * 2 + (candidate.visible ? 1 : 0) });
   });
   const best = Math.max(...matched.map(match => match.rank));
   const top = matched.filter(match => match.rank === best).map(match => match.index);
@@ -66,6 +82,19 @@ export function matchTargetIndexes(
  */
 export function pickTargetIndex(candidates: TargetCandidate[], spec: TargetSpec): number {
   const matches = matchTargetIndexes(candidates, spec);
+  const wantedText = spec.text?.trim().toLowerCase();
+  // Several elements that only contain the text are a guess, not a match ("Tables" vs "Databases" style misclicks):
+  // the model must give the exact text or an nth instead of getting the first one in document order.
+  if (wantedText && spec.nth === undefined && matches.length > 1) {
+    const partial = matches.every(index => candidates[index].text.toLowerCase() !== wantedText);
+    if (partial) {
+      const names = matches.slice(0, 5).map(index => JSON.stringify(candidates[index].text.slice(0, 60)));
+      throw new Error(
+        `${matches.length} elements contain ${JSON.stringify(spec.text)} but none matches it exactly: ${names.join(', ')}. ` +
+          'Use the exact text, or nth to pick one.',
+      );
+    }
+  }
   const nth = spec.nth ?? 0;
   const picked = matches[nth];
   if (picked === undefined) {
@@ -119,7 +148,7 @@ export function collectTargetCandidates(selector: string | null, defaultSelector
     return undefined;
   };
   const textOf = (el: HTMLElement): string => {
-    const label = el.getAttribute('aria-label')?.trim();
+    const label = el.getAttribute('aria-label')?.replace(/\s+/g, ' ').trim();
     if (label) return label;
     if (el instanceof HTMLInputElement && ['button', 'submit', 'reset'].includes(el.type)) return el.value.trim();
     const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();

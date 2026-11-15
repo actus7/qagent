@@ -10,6 +10,11 @@ export default class ScopedBrowserContext extends BrowserContext {
     }
   };
 
+  // Popups opened with rel=noopener or window.open may carry no openerTabId; webNavigation still names the source tab.
+  private readonly onNavigationTarget = (details: { sourceTabId: number; tabId: number }) => {
+    if (this.allowedTabs.has(details.sourceTabId)) this.allowedTabs.add(details.tabId);
+  };
+
   // A tab the user closed leaves the scope, so switching tabs does not keep trying it
   private readonly onTabRemoved = (tabId: number) => {
     this.allowedTabs.delete(tabId);
@@ -21,6 +26,8 @@ export default class ScopedBrowserContext extends BrowserContext {
     chrome.tabs.onCreated?.addListener(this.onTabCreated);
     chrome.tabs.onRemoved?.removeListener(this.onTabRemoved);
     chrome.tabs.onRemoved?.addListener(this.onTabRemoved);
+    chrome.webNavigation?.onCreatedNavigationTarget?.removeListener(this.onNavigationTarget);
+    chrome.webNavigation?.onCreatedNavigationTarget?.addListener(this.onNavigationTarget);
   }
 
   private async assertTabAllowed(tabId: number): Promise<void> {
@@ -84,6 +91,7 @@ export default class ScopedBrowserContext extends BrowserContext {
     // The user may have closed the current tab; cleanup must never open or attach another tab.
     chrome.tabs.onCreated?.removeListener(this.onTabCreated);
     chrome.tabs.onRemoved?.removeListener(this.onTabRemoved);
+    chrome.webNavigation?.onCreatedNavigationTarget?.removeListener(this.onNavigationTarget);
     await super.cleanup();
   }
 }

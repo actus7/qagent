@@ -32,7 +32,13 @@ describe('matchTargetIndexes', () => {
 
 describe('matchTargetIndexes ranking', () => {
   // A Neon-like sidebar: links in document order, plus a navigation container that holds all of them.
-  const nav: TargetCandidate = { tag: 'nav', role: 'navigation', text: 'Tables SQL Editor Roles Databases', visible: true, ancestors: [] };
+  const nav: TargetCandidate = {
+    tag: 'nav',
+    role: 'navigation',
+    text: 'Tables SQL Editor Roles Databases',
+    visible: true,
+    ancestors: [],
+  };
   const tables: TargetCandidate = { tag: 'a', role: 'link', text: 'Tables', visible: true, ancestors: [0] };
   const sqlEditor: TargetCandidate = { tag: 'a', role: 'link', text: 'SQL Editor', visible: true, ancestors: [0] };
   const roles: TargetCandidate = { tag: 'a', role: 'link', text: 'Roles', visible: true, ancestors: [0] };
@@ -91,5 +97,35 @@ describe('isTargetStateSatisfied', () => {
     expect(isTargetStateSatisfied('hidden', 0, 0)).toBe(true);
     expect(isTargetStateSatisfied('detached', 0, 0)).toBe(true);
     expect(isTargetStateSatisfied('detached', 1, 0)).toBe(false);
+  });
+});
+
+describe('partial text matches', () => {
+  const button = (text: string): TargetCandidate => ({
+    tag: 'button',
+    role: 'button',
+    text,
+    visible: true,
+    ancestors: [],
+  });
+
+  it('prefers a whole-word match over a substring inside another word', () => {
+    const candidates = [button('Datatables'), button('Edit tables')];
+    expect(matchTargetIndexes(candidates, { text: 'tables' })).toEqual([1]);
+  });
+
+  it('refuses to guess between several elements that only contain the text', () => {
+    const candidates = [button('Database settings'), button('Database users')];
+    expect(() => pickTargetIndex(candidates, { text: 'database' })).toThrow(/none matches it exactly/);
+  });
+
+  it('still picks among partial matches when nth is given', () => {
+    const candidates = [button('Database settings'), button('Database users')];
+    expect(pickTargetIndex(candidates, { text: 'database', nth: 1 })).toBe(1);
+  });
+
+  it('picks the exact match even when other elements contain the text', () => {
+    const candidates = [button('Databases'), button('Database'), button('Database users')];
+    expect(pickTargetIndex(candidates, { text: 'Database' })).toBe(1);
   });
 });

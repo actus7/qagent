@@ -46,6 +46,19 @@ describe('native task tab scope', () => {
     expect([...(await context.getAllTabIds())]).toEqual([1, 2]);
   });
 
+  it('adds a popup opened from a task tab even without an opener id (rel=noopener, window.open)', async () => {
+    let onTarget: (details: { sourceTabId: number; tabId: number }) => void = () => {};
+    const listener = { addListener: vi.fn(cb => (onTarget = cb)), removeListener: vi.fn() };
+    vi.stubGlobal('chrome', { ...chrome, webNavigation: { onCreatedNavigationTarget: listener } });
+    const context = new ScopedBrowserContext({});
+    context.setAllowedTabs([1]);
+
+    onTarget({ sourceTabId: 1, tabId: 2 });
+    onTarget({ sourceTabId: 3, tabId: 4 });
+
+    expect([...(await context.getAllTabIds())]).toEqual([1, 2]);
+  });
+
   it('does not attach a debugger or open a replacement tab during cleanup', async () => {
     const getPage = vi.spyOn(BrowserContext.prototype, 'getCurrentPage');
     const context = new ScopedBrowserContext({});
