@@ -41,3 +41,24 @@ describe('QAgentMcpBridge start', () => {
     }
   });
 });
+
+describe('QAgentMcpBridge request timeout', () => {
+  it('cancels a run_task the extension did not finish in time, so the extension is not left busy', async () => {
+    const sent: { method: string }[] = [];
+    const bridge = new QAgentMcpBridge({ token: TOKEN, port: 0, taskTimeoutMs: 20, requestTimeoutMs: 20 });
+    // A connected extension socket that never answers.
+    (bridge as unknown as { socket: unknown }).socket = {
+      readyState: 1,
+      send: (raw: string) => sent.push(JSON.parse(raw)),
+    };
+
+    await assert.rejects(bridge.request('run_task', { task: 'x' }), /TIMEOUT/);
+
+    assert.deepEqual(
+      sent.map(frame => frame.method),
+      ['run_task', 'cancel_task'],
+    );
+    // The cancel request's own timer settles before the test ends.
+    await new Promise(resolve => setTimeout(resolve, 40));
+  });
+});

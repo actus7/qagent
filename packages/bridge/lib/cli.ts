@@ -89,7 +89,7 @@ function pair(flags: Flags, env: NodeJS.ProcessEnv, out: (line: string) => void)
   out('Setup:');
   out('  1. Load the QAgent extension (chrome://extensions, Developer mode, Load unpacked: dist/).');
   out('  2. Open the extension options, section "MCP bridge": enable it and paste the token above.');
-  out('  3. Start the daemon: qagent start');
+  out('  3. Nothing to start by hand: the first "qagent mcp" starts the shared daemon in the background.');
   out('  4. Register the MCP server in your CLI:');
   out('       Claude Code: claude mcp add qagent -- qagent mcp');
   out('       Codex:       codex mcp add qagent -- qagent mcp');
