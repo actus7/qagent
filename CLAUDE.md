@@ -14,7 +14,9 @@ AQgent is a browser extension that operates as an automated QA (Quality Assuranc
 
 - `pnpm install` - Install dependencies
 - `pnpm dev` - Start development mode with hot reload
-- `pnpm build` - Build production version (Chrome/Edge, into `dist/`)
+- `pnpm build` - Build production version (Chrome/Edge, into `dist/`); it does not delete `dist/` first, so a failed
+  build never leaves Chrome without the unpacked extension (which would make Chrome drop it and its settings).
+  `pnpm zip` cleans first for a clean release artifact
 - `pnpm build:firefox` - Firefox build into `dist-firefox/` (keeps `dist/` intact); `pnpm build:all` builds both
 - `pnpm type-check` - Run TypeScript type checking
 - `pnpm lint` - Run ESLint with auto-fix
@@ -60,7 +62,7 @@ This is a **monorepo** using **Turbo** for build orchestration and **pnpm worksp
 
 - `chrome-extension/` - Main Chrome extension manifest and background scripts
   - `src/background/` - Background service worker with multi-agent system
-  - `src/background/agent/` - AI agent implementations (Navigator, Planner, Validator)
+  - `src/background/agent/` - AI agent implementations (Navigator, Planner)
   - `src/background/browser/` - Browser automation and DOM manipulation
 
 **UI Pages** (`pages/`):
@@ -80,13 +82,37 @@ This is a **monorepo** using **Turbo** for build orchestration and **pnpm worksp
 
 ### Multi-Agent System
 
-The core AI system consists of three specialized agents:
+The core AI system consists of two agents (there is no Validator; legacy validator settings are deleted on startup):
 
-- **Navigator** - Handles DOM interactions and web navigation
-- **Planner** - High-level task planning and strategy
-- **Validator** - Validates task completion and results
+- **Navigator** - Handles DOM interactions and web navigation; required model slot
+- **Planner** - High-level planning; runs every `planningInterval` steps and confirms a navigator `done`. Optional slot
+  (falls back to the navigator model); skipped for simple single-goal tasks
+
+A navigator `done` with `success: false` ends the task as failed (TASK_FAIL), never as success.
 
 Agent logic is under `chrome-extension/src/background/agent/`.
+
+### Who drives the browser
+
+Every task goes through `task/taskRunner.ts` (`runAssistantTask`), one at a time, tagged with its origin:
+
+- **Side panel** (`origin: 'panel'`): the message is classified as chat / plan / act (`services/mode-classifier.ts`:
+  verb heuristic, then Jev if a key is set, then the user's model). Chat and plan are one streamed LLM call; act runs
+  the Planner + Navigator executor, or a CLI agent (Claude Code / Codex via the daemon) when one is selected in options.
+  Closing the panel cancels only panel tasks.
+- **MCP bridge** (`origin: 'mcp'`): `qagent mcp` (stdio, `packages/bridge`) talks to the extension over a WebSocket on
+  127.0.0.1:9224 with an HMAC handshake. `qagent_run_task` runs a natural-language task with the extension's own
+  agent; `page_*` tools run single actions directly (the MCP client is the brain). Without a daemon, `qagent mcp`
+  hosts the bridge itself and keeps looking for a daemon on later requests.
+- **Schedules** (`origin: 'schedule'`): alarms in `services/scheduling`.
+
+Non-panel runs are unattended: `ask_user` and `request_user_takeover` fail fast instead of waiting. `isBrowserBusy()`
+(a running task or an MCP page action in flight) is the single busy check for all entry points.
+
+**Jev** (TypeSafe System One, `services/jev`) is optional: with a key it helps classify chat vs act; five accelerator
+flags (all off by default) can skip planner/navigator calls when it is confident. It never produces answers.
+There is no in-browser model: "local" means an **Ollama** provider like any other. Model failover tries the other
+configured models when one fails and announces the switch in the chat.
 
 ### Build System
 

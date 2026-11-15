@@ -92,7 +92,7 @@ npm install -g ./packages/bridge             # instala o comando `qagent` (ou: n
 
 1. `qagent pair` cria (ou mostra) o token compartilhado e imprime os passos. `qagent pair --rotate` troca o token; daemons e extensões precisam ser atualizados depois.
 2. Em **Opções da extensão > Controle por clientes MCP**, ative a ponte e cole o token.
-3. `qagent start` roda o daemon em primeiro plano (Ctrl+C encerra). `qagent status` mostra o estado; `qagent stop` encerra.
+3. Não é preciso iniciar nada à mão: o primeiro `qagent mcp` (aberto pelo Claude Code ou Codex) inicia o daemon em segundo plano, e todas as sessões passam a usar esse mesmo daemon. Ele continua no ar quando as sessões fecham e com o painel da extensão fechado, e volta sozinho se cair. O log fica em `~/.qagent/daemon.log`. `qagent start` ainda roda o daemon em primeiro plano, para depuração; `qagent status` mostra o estado; `qagent stop` encerra.
 
 **Registro nos clientes MCP**
 
@@ -129,7 +129,7 @@ Os dois canais escutam só em loopback. O canal de controle exige o token em `Au
 pnpm build
 ```
 
-A extensão é gerada em `dist/`.
+A extensão é gerada em `dist/`. O build não apaga `dist/` antes de compilar: se ele falhar no meio, a versão anterior continua lá e o Chrome não remove a extensão (nem suas configurações). `pnpm zip` limpa antes, para gerar um pacote de publicação limpo.
 
 ## Verificações
 
