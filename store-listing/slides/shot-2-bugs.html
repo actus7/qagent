@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="size" content="1280x800">
+<link rel="stylesheet" href="base.css">
+<style>
+  .glow.green { width: 560px; height: 560px; right: 40px; bottom: -280px; }
+  .glow.warm { width: 480px; height: 480px; left: -160px; top: -200px; }
+  h1 { font-size: 50px; }
+  .copy { position: absolute; left: 64px; top: 0; bottom: 0; width: 440px; display: flex; flex-direction: column; justify-content: center; }
+  .shot { left: 640px; top: 64px; width: 420px; height: 672px; }
+  .shot img { margin-top: -96px; }
+  .note { position: absolute; display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 18px 36px -14px rgba(35,34,31,.3); font-size: 15px; }
+  .note .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; }
+  .note .ico svg { width: 18px; height: 18px; }
+  .note small { display: block; color: var(--ink-soft); font-size: 12.5px; margin-bottom: 2px; }
+  .note code { font-family: var(--mono); font-size: 13px; }
+  .danger .ico { background: var(--danger-tint); color: var(--danger); }
+  .ok .ico { background: var(--brand-tint); color: var(--brand-deep); }
+  .n1 { left: 968px; top: 150px; }
+  .n2 { left: 990px; top: 360px; }
+  .n3 { left: 548px; top: 560px; }
+</style>
+</head>
+<body>
+  <div class="glow green"></div>
+  <div class="glow warm"></div>
+  <div class="copy">
+    <span class="eyebrow"><span class="dot"></span>Console e rede</span>
+    <h1>Acha o bug<br><em>e traz a prova.</em></h1>
+    <p class="lead">Erros do console com a pilha, requisições que falharam com o corpo da resposta e os passos exatos para reproduzir.</p>
+    <div class="chips">
+      <span class="chip">Relatório de QA</span>
+      <span class="chip">Exporta em HTML</span>
+      <span class="chip">Credenciais mascaradas</span>
+    </div>
+  </div>
+  <div class="shot"><img src="../raw/panel-act.png" alt=""></div>
+  <div class="note danger n1">
+    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+    <span><small>Console</small><code>TypeError: reading "total"</code></span>
+  </div>
+  <div class="note danger n2">
+    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg></span>
+    <span><small>Rede</small><code>POST /api/pedidos → 500</code></span>
+  </div>
+  <div class="note ok n3">
+    <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
+    <span><small>Para reproduzir</small>4 passos + severidade crítica</span>
+  </div>
+</body>
+</html>

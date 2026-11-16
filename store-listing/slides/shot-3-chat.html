@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="size" content="1280x800">
+<link rel="stylesheet" href="base.css">
+<style>
+  .glow.green { width: 600px; height: 600px; left: 520px; top: -260px; }
+  .glow.warm { width: 460px; height: 460px; right: -160px; bottom: -220px; }
+  h1 { font-size: 50px; }
+  .copy { position: absolute; left: 64px; top: 0; bottom: 0; width: 450px; display: flex; flex-direction: column; justify-content: center; }
+  .shot { left: 700px; top: 120px; width: 420px; height: 640px; }
+  .shot img { margin-top: -96px; }
+  .ask { position: absolute; left: 600px; top: 72px; max-width: 420px; padding: 14px 18px; border-radius: 18px 18px 4px 18px; background: var(--ink); color: #fff; font-size: 16px; line-height: 1.45; box-shadow: 0 20px 40px -14px rgba(35,34,31,.4); }
+  .modes { display: flex; gap: 8px; margin-top: 30px; }
+  .mode { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); min-width: 128px; }
+  .mode b { display: block; font-size: 15px; }
+  .mode span { font-size: 13px; color: var(--ink-soft); }
+  .mode.on { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint); }
+</style>
+</head>
+<body>
+  <div class="glow green"></div>
+  <div class="glow warm"></div>
+  <div class="copy">
+    <span class="eyebrow"><span class="dot"></span>Três modos, escolhidos sozinhos</span>
+    <h1>Pergunte sobre <em>qualquer página.</em></h1>
+    <p class="lead">Resumos, comparações e tabelas a partir das abas que você escolher, sem copiar e colar.</p>
+    <div class="modes">
+      <div class="mode on"><b>Conversar</b><span>sobre a página</span></div>
+      <div class="mode"><b>Planejar</b><span>o teste antes</span></div>
+      <div class="mode"><b>Executar</b><span>nas suas abas</span></div>
+    </div>
+  </div>
+  <div class="shot"><img src="../raw/panel-chat.png" alt=""></div>
+  <div class="ask">Resuma esta página e liste os produtos com preço</div>
+</body>
+</html>

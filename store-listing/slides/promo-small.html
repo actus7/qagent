@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="size" content="440x280">
+<link rel="stylesheet" href="base.css">
+<style>
+  body { background: var(--ink); color: #fff; }
+  .glow.green { width: 300px; height: 300px; right: -90px; top: -120px; opacity: .35; }
+  .wrap { position: absolute; inset: 0; padding: 30px 30px 26px; display: flex; flex-direction: column; }
+  .mark { display: flex; align-items: center; gap: 12px; }
+  .mark img { width: 46px; height: 46px; filter: drop-shadow(0 6px 14px rgba(0,166,80,.45)); }
+  .mark span, .title { font-family: var(--display); }
+  .mark span { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; }
+  .title { margin-top: auto; font-size: 30px; line-height: 1.08; font-weight: 800; letter-spacing: -0.03em; }
+  .title em { font-style: normal; color: #4fe08f; }
+  .sub { margin-top: 10px; font-size: 14px; color: #c9c6be; line-height: 1.4; }
+</style>
+</head>
+<body>
+  <div class="glow green"></div>
+  <div class="wrap">
+    <div class="mark"><img src="../../chrome-extension/public/icon-128.png" alt=""><span>QAgent</span></div>
+    <div class="title">Descreva o teste.<br><em>A IA executa.</em></div>
+    <div class="sub">Agente de QA no seu Chrome: acha bugs no console e na rede.</div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="size" content="1400x560">
+<link rel="stylesheet" href="base.css">
+<style>
+  .glow.green { width: 640px; height: 640px; right: -60px; top: -260px; }
+  .glow.warm { width: 520px; height: 520px; left: -220px; bottom: -300px; }
+  .logo { position: absolute; left: 72px; top: 52px; }
+  .copy { position: absolute; left: 72px; top: 0; bottom: 0; width: 520px; display: flex; flex-direction: column; justify-content: center; padding-top: 40px; }
+  h1 { font-size: 56px; }
+  .lead { max-width: 34ch; }
+  .window { left: 660px; top: 64px; width: 700px; height: 520px; }
+  .split { display: flex; height: calc(100% - 38px); }
+  .split .page { flex: 1; overflow: hidden; position: relative; }
+  .split .page img { position: absolute; left: 0; top: 0; height: 100%; width: auto; max-width: none; }
+  .split .panel { width: 236px; border-left: 1px solid var(--line); overflow: hidden; background: #faf9f6; }
+  .badge { position: absolute; left: 610px; bottom: 54px; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 14px; background: var(--ink); color: #fff; box-shadow: 0 20px 40px -12px rgba(35,34,31,.45); font-size: 15px; }
+  .badge b { color: #4fe08f; }
+  .badge .pulse { width: 10px; height: 10px; border-radius: 50%; background: #4fe08f; box-shadow: 0 0 0 5px rgba(79,224,143,.22); }
+</style>
+</head>
+<body>
+  <div class="glow green"></div>
+  <div class="glow warm"></div>
+  <div class="logo"><img src="../../chrome-extension/public/icon-128.png" alt="">QAgent</div>
+  <div class="copy">
+    <h1>Descreva o teste.<br><em>O QAgent executa.</em></h1>
+    <p class="lead">Agente de QA com IA no seu Chrome: navega, preenche, encontra erros de console e rede e entrega o relatório.</p>
+  </div>
+  <div class="window">
+    <div class="bar"><i></i><i></i><i></i><span class="url">loja-aurora.com.br/checkout</span></div>
+    <div class="split">
+      <div class="page"><img src="../raw/page-store.png" alt=""></div>
+      <div class="panel"><img src="../raw/panel-act.png" alt=""></div>
+    </div>
+  </div>
+  <div class="badge"><span class="pulse"></span><span><b>Bug encontrado:</b> checkout retorna 500 ao calcular o frete</span></div>
+</body>
+</html>

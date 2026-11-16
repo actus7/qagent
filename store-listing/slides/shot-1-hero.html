@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="size" content="1280x800">
+<link rel="stylesheet" href="base.css">
+<style>
+  .glow.green { width: 620px; height: 620px; right: -120px; top: -160px; }
+  .glow.warm { width: 520px; height: 520px; left: -200px; bottom: -260px; }
+  h1 { font-size: 50px; }
+  .copy { position: absolute; left: 64px; top: 0; bottom: 0; width: 430px; display: flex; flex-direction: column; justify-content: center; }
+  .logo { position: absolute; left: 64px; top: 52px; }
+  .window { left: 500px; top: 108px; width: 744px; height: 586px; }
+  .split { display: flex; height: calc(100% - 38px); }
+  .split .page { flex: 1; overflow: hidden; position: relative; }
+  .split .page img { position: absolute; left: 0; top: 0; height: 100%; width: auto; max-width: none; }
+  .split .panel { width: 244px; border-left: 1px solid var(--line); overflow: hidden; background: #faf9f6; }
+  .split .panel img { width: 100%; }
+  .badge { position: absolute; left: 470px; bottom: 76px; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 14px; background: var(--ink); color: #fff; box-shadow: 0 20px 40px -12px rgba(35,34,31,.45); font-size: 15px; }
+  .badge b { color: #4fe08f; font-weight: 700; }
+  .badge .pulse { width: 10px; height: 10px; border-radius: 50%; background: #4fe08f; box-shadow: 0 0 0 5px rgba(79,224,143,.22); }
+</style>
+</head>
+<body>
+  <div class="glow green"></div>
+  <div class="glow warm"></div>
+  <div class="logo"><img src="../../chrome-extension/public/icon-128.png" alt="">QAgent</div>
+  <div class="copy">
+    <span class="eyebrow"><span class="dot"></span>Agente de QA com IA</span>
+    <h1>Descreva o teste.<br><em>O QAgent executa.</em></h1>
+    <p class="lead">Ele navega, preenche, clica e verifica no seu próprio Chrome, e no fim entrega o relatório.</p>
+    <div class="chips">
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Sem scripts</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Em português</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>No seu navegador</span>
+    </div>
+  </div>
+  <div class="window">
+    <div class="bar"><i></i><i></i><i></i><span class="url">loja-aurora.com.br/checkout</span></div>
+    <div class="split">
+      <div class="page"><img src="../raw/page-store.png" alt=""></div>
+      <div class="panel"><img src="../raw/panel-act.png" alt=""></div>
+    </div>
+  </div>
+  <div class="badge"><span class="pulse"></span><span><b>Bug encontrado:</b> checkout retorna 500 ao calcular o frete</span></div>
+</body>
+</html>
