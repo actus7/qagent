@@ -80,7 +80,7 @@ Conecte o Claude Code, o Codex ou qualquer cliente MCP ao QAgent pela ponte loca
 SEUS MODELOS, SUAS CHAVES
 ━━━━━━━━━━━━━━━━━━━━
 
-Use o provedor que preferir: OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, Grok, Groq, Cerebras, OpenRouter, Azure OpenAI, Llama, qualquer API compatível com OpenAI, ou modelos locais com Ollama.
+Use o provedor de IA que você já assina, qualquer API compatível com OpenAI, ou modelos locais com Ollama. Você cola a sua própria chave nas configurações.
 Se um modelo falhar, o QAgent passa para outro configurado e avisa no chat.
 
 ━━━━━━━━━━━━━━━━━━━━
@@ -176,7 +176,7 @@ Connect Claude Code, Codex or any MCP client to QAgent through the local "qagent
 YOUR MODELS, YOUR KEYS
 ━━━━━━━━━━━━━━━━━━━━
 
-Use the provider you prefer: OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, Grok, Groq, Cerebras, OpenRouter, Azure OpenAI, Llama, any OpenAI-compatible API, or local models with Ollama.
+Use the AI provider you already pay for, any OpenAI-compatible API, or local models with Ollama. You paste your own key in the settings.
 If a model fails, QAgent switches to another one you configured and says so in the chat.
 
 ━━━━━━━━━━━━━━━━━━━━
@@ -233,7 +233,7 @@ QAgent 是在你自己的 Chrome 中運作的 AI 代理。輸入「用無效的�
 
 透過本機「qagent」橋接，Claude Code、Codex 或任何 MCP 用戶端都能操控你真正的 Chrome。
 
-支援 OpenAI、Anthropic (Claude)、Google Gemini、DeepSeek、Grok、Groq、Cerebras、OpenRouter、Azure OpenAI、Llama、任何相容 OpenAI 的 API，以及透過 Ollama 使用本機模型。模型失敗時會自動切換到其他已設定的模型。
+可使用你已訂閱的 AI 供應商、任何相容 OpenAI 的 API，或透過 Ollama 使用本機模型，只需在設定中貼上你自己的金鑰。模型失敗時會自動切換到其他已設定的模型。
 
 隱私：沒有 QAgent 伺服器居中，請求直接從你的瀏覽器送到你設定的供應商；API 金鑰與記錄都儲存在本機；匿名使用統計預設關閉。
 
