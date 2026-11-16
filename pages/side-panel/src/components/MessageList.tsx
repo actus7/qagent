@@ -7,6 +7,10 @@ import { assistantCopy } from '../lib/assistant-copy';
 
 const Markdown = lazy(() => import('./ResponseMarkdown'));
 
+// Notices are written as plain text with single line breaks; Markdown would join those lines, so each one becomes a
+// hard break. A task that ends with a report (done with success: false) arrives as a notice and is Markdown.
+const keepLineBreaks = (text: string) => text.replace(/([^\n])\n(?!\n)/g, '$1  \n');
+
 // Only the newest messages are mounted; older ones load on request so a long chat does not mount hundreds of Markdown trees.
 const RENDER_WINDOW = 200;
 
@@ -137,11 +141,11 @@ const MessageBlock = memo(function MessageBlock({
         </div>
       ) : null}
       <div className="assistant-message-body">
-        {isUser || isNotice ? (
+        {isUser ? (
           <div className="wrap-break-word whitespace-pre-wrap">{message.content}</div>
         ) : (
-          <Suspense fallback={<div className="whitespace-pre-wrap">{message.content}</div>}>
-            <Markdown content={message.content} />
+          <Suspense fallback={<div className="wrap-break-word whitespace-pre-wrap">{message.content}</div>}>
+            <Markdown content={isNotice ? keepLineBreaks(message.content) : message.content} />
           </Suspense>
         )}
         {message.kind === 'interrupted' && onContinue ? (
