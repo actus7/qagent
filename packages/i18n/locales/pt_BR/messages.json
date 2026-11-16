@@ -73,11 +73,11 @@
   },
   "app_metadata_description": {
     "description": "Descrição da extensão",
-    "message": "Converse sobre páginas, planeje e execute tarefas nas suas abas com IA e provedores configuráveis."
+    "message": "Descreva o teste em português e a IA executa no seu Chrome: navega, preenche, acha erros de console e rede e entrega o relatório."
   },
   "app_metadata_name": {
     "description": "Nome da extensão",
-    "message": "QAgent: Assistente de Navegador com IA"
+    "message": "QAgent: Agente de QA com IA no Navegador"
   },
   "errors_unknown": {
     "message": "Ocorreu um erro desconhecido"
@@ -1652,6 +1652,89 @@
   },
   "act_resizeViewport_needSize": {
     "message": "Informe width e height, ou defina reset como true"
+  },
+  "act_getNetworkRequest_start": {
+    "message": "Lendo detalhes da requisição #$ID$",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_getNetworkRequest_ok": {
+    "message": "Detalhes da requisição #$ID$ lidos",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_getNetworkRequest_notFound": {
+    "message": "A requisição #$ID$ não está registrada (id desconhecido ou já descartado). Rode read_network_requests de novo",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_start": {
+    "message": "Emulando $SETTINGS$",
+    "placeholders": {
+      "settings": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_ok": {
+    "message": "Emulação ativa: $SETTINGS$",
+    "placeholders": {
+      "settings": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_reset": {
+    "message": "Emulação removida"
+  },
+  "act_emulate_needInput": {
+    "message": "Informe network, cpu_slowdown, color_scheme ou reduced_motion, ou use reset"
+  },
+  "act_mockNetwork_start": {
+    "message": "Simulando requisições com \"$PATTERN$\" com $OUTCOME$",
+    "placeholders": {
+      "pattern": {
+        "content": "$1"
+      },
+      "outcome": {
+        "content": "$2"
+      }
+    }
+  },
+  "act_mockNetwork_ok": {
+    "message": "Requisições com \"$PATTERN$\" agora recebem $OUTCOME$ ($COUNT$ mock(s) ativo(s))",
+    "placeholders": {
+      "pattern": {
+        "content": "$1"
+      },
+      "outcome": {
+        "content": "$2"
+      },
+      "count": {
+        "content": "$3"
+      }
+    }
+  },
+  "act_mockNetwork_cleared": {
+    "message": "Todos os mocks de rede removidos"
+  },
+  "act_mockNetwork_needPattern": {
+    "message": "Informe url_pattern, ou use clear"
+  },
+  "act_measurePerformance_start": {
+    "message": "Medindo o desempenho da página"
+  },
+  "act_measurePerformance_ok": {
+    "message": "Desempenho da página medido"
   },
   "act_pointer_fail": {
     "message": "Ação de ponteiro falhou: $ERROR$",

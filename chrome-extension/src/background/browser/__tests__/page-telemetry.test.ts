@@ -6,6 +6,11 @@ import {
   filterNetworkEntries,
   formatConsoleEntries,
   formatNetworkEntries,
+  formatConsoleStack,
+  formatErrorStack,
+  formatRequestDetail,
+  readBodyText,
+  redactHeaders,
   redactUrl,
   toConsoleLevel,
   truncateText,
@@ -19,6 +24,7 @@ function consoleEntry(level: ConsoleEntry['level'], text: string, timestamp = 0)
 
 function networkEntry(url: string, overrides: Partial<NetworkEntry> = {}): NetworkEntry {
   return {
+    id: 1,
     method: 'GET',
     url,
     resourceType: 'fetch',
@@ -135,7 +141,75 @@ describe('network helpers', () => {
 
   it('formats failures and statuses', () => {
     const text = formatNetworkEntries(entries.slice(1, 3));
-    expect(text).toContain('GET https://a.test/missing -> 404');
+    expect(text).toContain('#1 GET https://a.test/missing -> 404');
     expect(text).toContain('FAILED (net::ERR_CONNECTION_REFUSED)');
+  });
+});
+
+describe('console stacks', () => {
+  it('formats the top three call frames 1-based with redacted URLs', () => {
+    const stack = formatConsoleStack([
+      { url: 'https://a.test/app.js?token=x', lineNumber: 9, columnNumber: 4 },
+      { url: '', lineNumber: 1 },
+      { url: 'https://a.test/b.js', lineNumber: 0, columnNumber: 0 },
+      { url: 'https://a.test/c.js', lineNumber: 0 },
+      { url: 'https://a.test/d.js', lineNumber: 0 },
+    ]);
+    expect(stack?.split('\n')).toEqual([
+      'at https://a.test/app.js?token=REDACTED:10:5',
+      'at https://a.test/b.js:1:1',
+      'at https://a.test/c.js:1:1',
+    ]);
+  });
+
+  it('keeps only the frame lines of an Error.stack', () => {
+    const stack = formatErrorStack(
+      'TypeError: boom\n    at run (https://a.test/x.js?sig=1:3:7)\n    at https://a.test/y.js:1:1',
+    );
+    expect(stack).toBe('at run (https://a.test/x.js?sig=REDACTED:3:7)\nat https://a.test/y.js:1:1');
+    expect(formatErrorStack(undefined)).toBeUndefined();
+  });
+
+  it('prints the stack only when asked', () => {
+    const entry = { ...consoleEntry('error', 'boom', Date.UTC(2026, 0, 1, 10, 20, 30)), stack: 'at a.js:1:1' };
+    expect(formatConsoleEntries([entry])).toBe('10:20:30 [error] boom');
+    expect(formatConsoleEntries([entry], true)).toBe('10:20:30 [error] boom\n    at a.js:1:1');
+  });
+});
+
+describe('request detail', () => {
+  it('redacts credential headers and keeps the rest', () => {
+    expect(
+      redactHeaders({ Authorization: 'Bearer x', cookie: 'a=1', 'x-api-key': 'k', 'content-type': 'application/json' }),
+    ).toEqual({
+      Authorization: 'REDACTED',
+      cookie: 'REDACTED',
+      'x-api-key': 'REDACTED',
+      'content-type': 'application/json',
+    });
+  });
+
+  it('reads text bodies truncated, skips binary ones and survives an evicted body', async () => {
+    const body = (text: string) => ({ text: async () => text });
+    expect(await readBodyText(body('{"error":"nope"}'), 'application/json')).toBe('{"error":"nope"}');
+    expect((await readBodyText(body('x'.repeat(5000)), 'text/plain')).length).toBe(4003);
+    expect(await readBodyText(body('PNG'), 'image/png')).toContain('not shown');
+    expect(await readBodyText(null, 'application/json')).toContain('no response');
+    const gone = { text: async () => Promise.reject(new Error('No resource with given identifier')) };
+    expect(await readBodyText(gone, 'application/json')).toContain('no longer available');
+  });
+
+  it('formats the summary line, both header blocks and the body', () => {
+    const text = formatRequestDetail({
+      entry: networkEntry('https://a.test/api', { id: 7, status: 500 }),
+      requestHeaders: { authorization: 'secret' },
+      responseHeaders: null,
+      body: '{"error":"boom"}',
+    });
+    expect(text).toContain('#7 GET https://a.test/api -> 500');
+    expect(text).toContain('authorization: REDACTED');
+    expect(text).not.toContain('secret');
+    expect(text).toContain('Response headers:\n  (none)');
+    expect(text.endsWith('{"error":"boom"}')).toBe(true);
   });
 });

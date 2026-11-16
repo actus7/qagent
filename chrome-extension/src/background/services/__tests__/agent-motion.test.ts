@@ -28,7 +28,7 @@ describe('easeInOutCubic', () => {
 });
 
 describe('glideDurationMs', () => {
-  it('stays within 300-450 ms regardless of distance', () => {
+  it('stays within 120-220 ms regardless of distance', () => {
     expect(glideDurationMs({ x: 0, y: 0 }, { x: 0, y: 0 })).toBe(GLIDE_MIN_MS);
     expect(glideDurationMs({ x: 0, y: 0 }, { x: 40, y: 0 })).toBeGreaterThan(GLIDE_MIN_MS);
     expect(glideDurationMs({ x: 0, y: 0 }, { x: 5000, y: 5000 })).toBe(GLIDE_MAX_MS);

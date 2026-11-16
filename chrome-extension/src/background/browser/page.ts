@@ -34,7 +34,26 @@ import { applyAntiDetectionScripts } from './page-anti-detection';
 import { findNearestScrollableElement, scrollIntoViewIfNeeded, waitForElementStability } from './page-scroll';
 import { waitForStableNetwork } from './page-network';
 import { PageTelemetry } from './page-telemetry';
-import type { ConsoleEntry, ConsoleReadOptions, NetworkEntry, NetworkReadOptions } from './page-telemetry';
+import type {
+  ConsoleEntry,
+  ConsoleReadOptions,
+  NetworkEntry,
+  NetworkReadOptions,
+  RequestDetail,
+} from './page-telemetry';
+import {
+  applyEmulation,
+  clearEmulation,
+  NetworkMocker,
+  type EmulationSettings,
+  type NetworkMock,
+} from './page-emulation';
+import {
+  collectPerformanceInPage,
+  OBSERVE_WAIT_MS,
+  SLOWEST_RESOURCE_COUNT,
+  type PerformanceSample,
+} from './page-performance';
 import { centerOfBox, isInsideViewport, readJpegSizeFromBase64, screenshotPointToCss } from './page-pointer';
 import type { Point, Size } from './page-pointer';
 import { JS_EVALUATION_TIMEOUT_MS, truncateResult, withTimeout } from './page-script';
@@ -100,6 +119,29 @@ function waitForDomMutation(timeoutMs: number): Promise<boolean> {
   });
 }
 const PROGRESS_TEXT_CHARS = 80;
+// After an action the page counts as settled once its DOM has been quiet this long (capped by minimumWaitPageLoadTime).
+const DOM_QUIET_MS = 100;
+// Extra time for the evaluate round trip before the quiet wait is abandoned.
+const DOM_QUIET_PROBE_SLACK_MS = 200;
+
+/** Runs in the page: resolves after `quietMs` without DOM mutations, or after `capMs` in total. */
+function waitForDomQuietInPage(quietMs: number, capMs: number): Promise<void> {
+  return new Promise(resolve => {
+    let quietTimer = setTimeout(done, quietMs);
+    const capTimer = setTimeout(done, capMs);
+    const observer = new MutationObserver(() => {
+      clearTimeout(quietTimer);
+      quietTimer = setTimeout(done, quietMs);
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    function done() {
+      observer.disconnect();
+      clearTimeout(quietTimer);
+      clearTimeout(capTimer);
+      resolve();
+    }
+  });
+}
 
 function originOf(url: string): string {
   try {
@@ -144,6 +186,8 @@ export default class Page {
   private _telemetry = new PageTelemetry();
   private _lastScreenshotSize: Size | null = null;
   private _viewportOverridden = false;
+  private _emulationActive = false;
+  private _networkMocker = new NetworkMocker();
   private _highlightsDrawn = false;
   private _lastLoadWaitAt = 0;
   private _listedFrames: Frame[] | null = null;
@@ -271,6 +315,9 @@ ${wrapUntrustedContent(dialog.message())}`,
   async detachPuppeteer(): Promise<void> {
     // Emulated viewport must not outlive the task that set it.
     await this.resetViewport().catch(error => logger.warning('Failed to reset viewport:', error));
+    // Throttling and mocks would otherwise keep slowing or faking the user's tab after the task.
+    await this.resetEmulation().catch(error => logger.warning('Failed to reset emulation:', error));
+    await this.clearNetworkMocks().catch(error => logger.warning('Failed to clear network mocks:', error));
     this._telemetry.detach();
     this._lastScreenshotSize = null;
     if (this._browser) {
@@ -1314,27 +1361,26 @@ ${wrapUntrustedContent(dialog.message())}`,
     // Start timing
     const startTime = Date.now();
 
-    // Wait for page load
-    try {
-      await this._waitForStableNetwork();
-    } catch (error) {
-      logger.warning('Page load failed, continuing...', error);
-    }
-
-    // Calculate remaining time to meet minimum wait time
-    const elapsed = (Date.now() - startTime) / 1000; // Convert to seconds
-    const minWaitTime = timeoutOverwrite || this._config.minimumWaitPageLoadTime;
-    const remaining = Math.max(minWaitTime - elapsed, 0);
-
-    logger.debug(
-      `--Page loaded in ${elapsed.toFixed(2)} seconds, waiting for additional ${remaining.toFixed(2)} seconds`,
-    );
-
-    // Sleep remaining time if needed
-    if (remaining > 0) {
-      await new Promise(resolve => setTimeout(resolve, remaining * 1000)); // Convert seconds to milliseconds
-    }
+    // The minimum wait is a ceiling for the DOM to settle, not a fixed sleep: a page that stops mutating
+    // after DOM_QUIET_MS is ready sooner. Network idle and DOM quiet run together.
+    const settleCapMs = (timeoutOverwrite || this._config.minimumWaitPageLoadTime) * 1000;
+    await Promise.all([
+      this._waitForStableNetwork().catch(error => logger.warning('Page load failed, continuing...', error)),
+      this._waitForDomQuiet(settleCapMs),
+    ]);
+    logger.debug(`--Page settled in ${((Date.now() - startTime) / 1000).toFixed(2)} seconds`);
     this._lastLoadWaitAt = Date.now();
+  }
+
+  /** Resolves once the top document has not mutated for DOM_QUIET_MS, or after `capMs`. Never throws. */
+  private async _waitForDomQuiet(capMs: number): Promise<void> {
+    const page = this._puppeteerPage;
+    if (!page || capMs <= 0) return;
+    try {
+      await withTimeout(page.evaluate(waitForDomQuietInPage, DOM_QUIET_MS, capMs), capMs + DOM_QUIET_PROBE_SLACK_MS, () => {});
+    } catch {
+      // A navigating or closed page has no DOM to watch; the network wait already covered it.
+    }
   }
 
   readConsoleMessages(options: ConsoleReadOptions): ConsoleEntry[] {
@@ -1343,6 +1389,44 @@ ${wrapUntrustedContent(dialog.message())}`,
 
   readNetworkRequests(options: NetworkReadOptions): NetworkEntry[] {
     return this._telemetry.readNetwork(options);
+  }
+
+  readNetworkRequestDetail(id: number): Promise<RequestDetail | null> {
+    return this._telemetry.readRequestDetail(id);
+  }
+
+  async emulate(settings: EmulationSettings): Promise<void> {
+    await applyEmulation(this._requirePuppeteerPage(), settings);
+    this._emulationActive = true;
+  }
+
+  async resetEmulation(): Promise<void> {
+    if (!this._emulationActive || !this._puppeteerPage) return;
+    await clearEmulation(this._puppeteerPage);
+    this._emulationActive = false;
+  }
+
+  /** Adds a mock and returns how many are active. */
+  async addNetworkMock(mock: NetworkMock): Promise<number> {
+    await this._networkMocker.add(this._requirePuppeteerPage(), mock);
+    return this._networkMocker.count;
+  }
+
+  clearNetworkMocks(): Promise<void> {
+    return this._networkMocker.clear();
+  }
+
+  async measurePerformance(): Promise<PerformanceSample> {
+    const page = this._requirePuppeteerPage();
+    const sample = await page.evaluate(collectPerformanceInPage, OBSERVE_WAIT_MS, SLOWEST_RESOURCE_COUNT);
+    try {
+      const metrics = await page.metrics();
+      return { ...sample, jsHeapUsedBytes: metrics.JSHeapUsedSize ?? null, domNodes: metrics.Nodes ?? null };
+    } catch (error) {
+      // Heap and node counts are extras; the vitals are still worth returning without them.
+      logger.warning('Failed to read page metrics:', error);
+      return sample;
+    }
   }
 
   /** Runs a script in the page's main world. Failures are reported as text, not thrown. */

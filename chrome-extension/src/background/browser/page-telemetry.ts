@@ -14,6 +14,11 @@ const MAX_URL_LENGTH = 500;
 // Requests that never settle (long polls, streams) must not grow the in-flight map without bound.
 const MAX_PENDING_REQUESTS = 500;
 const REDACTED_VALUE = 'REDACTED';
+const MAX_STACK_FRAMES = 3;
+const MAX_BODY_LENGTH = 4000;
+// Header names that always carry credentials, on top of the SENSITIVE_PARAM_PATTERN match.
+const SENSITIVE_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie']);
+const TEXT_MIME_PATTERN = /^text\/|json|xml|javascript|ecmascript|x-www-form-urlencoded|graphql/;
 
 // Query parameter names that may carry credentials. Matched case-insensitively against the parameter name.
 const SENSITIVE_PARAM_PATTERN =
@@ -25,9 +30,13 @@ export interface ConsoleEntry {
   level: ConsoleLevel;
   text: string;
   timestamp: number;
+  /** Top call frames, one per line, with credentials removed from their URLs. */
+  stack?: string;
 }
 
 export interface NetworkEntry {
+  /** Stable id for get_network_request; shown as #id. */
+  id: number;
   method: string;
   url: string;
   resourceType: string;
@@ -43,6 +52,7 @@ export interface ConsoleReadOptions {
   pattern?: string | null;
   limit?: number | null;
   clear?: boolean | null;
+  includeStack?: boolean | null;
 }
 
 export interface NetworkReadOptions {
@@ -151,8 +161,107 @@ function formatClock(timestamp: number): string {
   return new Date(timestamp).toISOString().slice(11, 19);
 }
 
-export function formatConsoleEntries(entries: ConsoleEntry[]): string {
-  return entries.map(entry => `${formatClock(entry.timestamp)} [${entry.level}] ${entry.text}`).join('\n');
+export function formatConsoleEntries(entries: ConsoleEntry[], includeStack = false): string {
+  return entries
+    .map(entry => {
+      const line = `${formatClock(entry.timestamp)} [${entry.level}] ${entry.text}`;
+      if (!includeStack || !entry.stack) return line;
+      const frames = entry.stack.split('\n').map(frame => `    ${frame}`);
+      return [line, ...frames].join('\n');
+    })
+    .join('\n');
+}
+
+/** Redacts every URL inside free text (stack frames), keeping the rest. */
+function redactUrlsIn(text: string): string {
+  // A trailing :line:col is kept apart, or a query value would swallow it and it would be redacted with the value.
+  return text.replace(
+    /(https?:\/\/[^\s)]+?)((?::\d+){1,2})?(?=[\s)]|$)/g,
+    (_match, url: string, position: string | undefined) => `${redactUrl(url)}${position ?? ''}`,
+  );
+}
+
+interface StackLocation {
+  url?: string;
+  lineNumber?: number;
+  columnNumber?: number;
+}
+
+/** Top frames of a console call site as `at url:line:col` lines. Puppeteer line/column numbers are 0-based. */
+export function formatConsoleStack(locations: StackLocation[]): string | undefined {
+  const frames = locations
+    .filter(location => location.url)
+    .slice(0, MAX_STACK_FRAMES)
+    .map(
+      location =>
+        `at ${redactUrl(location.url ?? '')}:${(location.lineNumber ?? 0) + 1}:${(location.columnNumber ?? 0) + 1}`,
+    );
+  return frames.length > 0 ? frames.join('\n') : undefined;
+}
+
+/** Top frames of an Error.stack; the message line is dropped because it is already the entry text. */
+export function formatErrorStack(stack: string | undefined): string | undefined {
+  if (!stack) return undefined;
+  const frames = stack
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.startsWith('at '))
+    .slice(0, MAX_STACK_FRAMES)
+    .map(line => truncateText(redactUrlsIn(line)));
+  return frames.length > 0 ? frames.join('\n') : undefined;
+}
+
+export function redactHeaders(headers: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => {
+      const sensitive = SENSITIVE_HEADERS.has(name.toLowerCase()) || SENSITIVE_PARAM_PATTERN.test(name);
+      return [name, sensitive ? REDACTED_VALUE : truncateText(value)];
+    }),
+  );
+}
+
+export function isTextMime(mimeType: string | null): boolean {
+  return mimeType !== null && TEXT_MIME_PATTERN.test(mimeType);
+}
+
+function formatHeaders(headers: Record<string, string> | null): string {
+  const lines = Object.entries(redactHeaders(headers ?? {})).map(([name, value]) => `  ${name}: ${value}`);
+  return lines.length > 0 ? lines.join('\n') : '  (none)';
+}
+
+export interface RequestDetail {
+  entry: NetworkEntry;
+  requestHeaders: Record<string, string>;
+  responseHeaders: Record<string, string> | null;
+  /** Response body text, or a note on why it is not shown. */
+  body: string;
+}
+
+export function formatRequestDetail(detail: RequestDetail): string {
+  return [
+    formatNetworkEntries([detail.entry]),
+    'Request headers:',
+    formatHeaders(detail.requestHeaders),
+    'Response headers:',
+    formatHeaders(detail.responseHeaders),
+    'Response body:',
+    detail.body,
+  ].join('\n');
+}
+
+interface BodySource {
+  text(): Promise<string>;
+}
+
+/** Reads a response body for the model: text types only, truncated. Never throws. */
+export async function readBodyText(response: BodySource | null, mimeType: string | null): Promise<string> {
+  if (!response) return '(no response yet)';
+  if (!isTextMime(mimeType)) return `(body not shown: ${mimeType ?? 'unknown'} content)`;
+  try {
+    return truncateText(await response.text(), MAX_BODY_LENGTH);
+  } catch {
+    return '(body no longer available, e.g. after a navigation or for a redirect)';
+  }
 }
 
 export function formatNetworkEntries(entries: NetworkEntry[]): string {
@@ -162,7 +271,7 @@ export function formatNetworkEntries(entries: NetworkEntry[]): string {
         entry.failure !== null ? `FAILED (${entry.failure})` : entry.status !== null ? `${entry.status}` : 'pending';
       const duration = entry.durationMs !== null ? `${entry.durationMs}ms` : '-';
       const mime = entry.mimeType ?? '-';
-      return `${entry.method} ${entry.url} -> ${outcome} [${entry.resourceType}, ${mime}, ${duration}]`;
+      return `#${entry.id} ${entry.method} ${entry.url} -> ${outcome} [${entry.resourceType}, ${mime}, ${duration}]`;
     })
     .join('\n');
 }
@@ -175,16 +284,25 @@ export class PageTelemetry {
   private readonly consoleBuffer = new RingBuffer<ConsoleEntry>(CONSOLE_BUFFER_SIZE);
   private readonly networkBuffer = new RingBuffer<NetworkEntry>(NETWORK_BUFFER_SIZE);
   private readonly pending = new Map<HTTPRequest, NetworkEntry>();
+  // id -> request, for get_network_request; pruned to the network buffer size.
+  private readonly requests = new Map<number, HTTPRequest>();
+  private nextRequestId = 1;
   private cleanups: Array<() => void> = [];
 
   attach(page: PuppeteerPage): void {
     this.detach();
     this.consoleBuffer.clear();
     this.networkBuffer.clear();
+    this.requests.clear();
 
-    const onConsole = (message: ConsoleMessage) => this.recordConsole(toConsoleLevel(message.type()), message.text());
+    const onConsole = (message: ConsoleMessage) =>
+      this.recordConsole(toConsoleLevel(message.type()), message.text(), formatConsoleStack(message.stackTrace()));
     const onPageError = (error: unknown) =>
-      this.recordConsole('error', `Uncaught ${error instanceof Error ? error.message : String(error)}`);
+      this.recordConsole(
+        'error',
+        `Uncaught ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? formatErrorStack(error.stack) : undefined,
+      );
     const onRequest = (request: HTTPRequest) => this.recordRequest(request);
     const onResponse = (response: HTTPResponse) => this.recordResponse(response);
     const onFinished = (request: HTTPRequest) => this.settleRequest(request, null);
@@ -210,6 +328,7 @@ export class PageTelemetry {
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
     this.pending.clear();
+    this.requests.clear();
   }
 
   readConsole(options: ConsoleReadOptions): ConsoleEntry[] {
@@ -220,16 +339,34 @@ export class PageTelemetry {
 
   readNetwork(options: NetworkReadOptions): NetworkEntry[] {
     const entries = filterNetworkEntries(this.networkBuffer.toArray(), options);
-    if (options.clear) this.networkBuffer.clear();
+    if (options.clear) {
+      this.networkBuffer.clear();
+      this.requests.clear();
+    }
     return entries.map(entry => ({ ...entry }));
   }
 
-  private recordConsole(level: ConsoleLevel, text: string): void {
-    this.consoleBuffer.push({ level, text: truncateText(text), timestamp: Date.now() });
+  /** Headers and body of one recorded request, or null when the id is unknown or already dropped. */
+  async readRequestDetail(id: number): Promise<RequestDetail | null> {
+    const entry = this.networkBuffer.toArray().find(candidate => candidate.id === id);
+    const request = this.requests.get(id);
+    if (!entry || !request) return null;
+    const response = request.response();
+    return {
+      entry: { ...entry },
+      requestHeaders: request.headers(),
+      responseHeaders: response?.headers() ?? null,
+      body: await readBodyText(response, entry.mimeType),
+    };
+  }
+
+  private recordConsole(level: ConsoleLevel, text: string, stack?: string): void {
+    this.consoleBuffer.push({ level, text: truncateText(text), timestamp: Date.now(), stack });
   }
 
   private recordRequest(request: HTTPRequest): void {
     const entry: NetworkEntry = {
+      id: this.nextRequestId++,
       method: request.method(),
       url: redactUrl(request.url()),
       resourceType: request.resourceType(),
@@ -245,6 +382,11 @@ export class PageTelemetry {
     }
     this.pending.set(request, entry);
     this.networkBuffer.push(entry);
+    this.requests.set(entry.id, request);
+    if (this.requests.size > NETWORK_BUFFER_SIZE) {
+      const oldest = this.requests.keys().next().value;
+      if (oldest !== undefined) this.requests.delete(oldest);
+    }
   }
 
   private recordResponse(response: HTTPResponse): void {

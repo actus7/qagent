@@ -211,6 +211,9 @@ Common action sequences:
 - execute_javascript: runs any JavaScript in the page (inspection, setting state, reading cookies or storage, workarounds when no action fits).
 - click_at / hover / drag: pixel coordinates from the latest screenshot when vision is on, otherwise CSS pixels. Use them only when the target has no index (canvas, maps, sliders).
 - resize_viewport: responsive checks; call it with reset when finished.
+- get_network_request: headers and response body of one request by the #id from read_network_requests (why an API call failed). read_console_messages with include_stack shows where an error came from.
+- emulate: slow/offline network, slower CPU, dark mode or reduced motion; reload the page for load-time effects. mock_network: fake an API response or failure by URL part to test error and empty states. Call emulate with reset and mock_network with clear when finished.
+- measure_performance: Web Vitals and load timings of the current page, rated good / needs improvement / poor.
 
 14. Browser plugins:
 

@@ -28,8 +28,8 @@ import {
 
 const logger = createLogger('NavigatorAgent');
 const MAX_AGENT_STEP_HISTORY_ENTRIES = 300;
-// ponytail: fixed pause between batched actions; replace with a DOM-settled wait if forms still race
-const WAIT_BETWEEN_ACTIONS_MS = 300;
+// Short pause between batched actions; an indexed next action also waits for the page to settle in getState.
+const WAIT_BETWEEN_ACTIONS_MS = 100;
 
 interface ParsedModelOutput {
   current_state?: {

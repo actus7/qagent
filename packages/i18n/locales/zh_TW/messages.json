@@ -73,11 +73,11 @@
   },
   "app_metadata_description": {
     "description": "Extension description",
-    "message": "使用可自訂的 AI 模型討論網頁、規劃並完成瀏覽器分頁中的任務。"
+    "message": "用自然語言描述測試，AI 直接在 Chrome 中執行：點擊、填寫表單、找出主控台與網路錯誤，並產生報告。"
   },
   "app_metadata_name": {
     "description": "Extension name",
-    "message": "QAgent：AI 瀏覽器助理"
+    "message": "QAgent：瀏覽器中的 AI QA 測試代理"
   },
   "errors_unknown": {
     "message": "發生未知錯誤"
@@ -1648,6 +1648,89 @@
   },
   "act_resizeViewport_needSize": {
     "message": "請提供 width 與 height，或將 reset 設為 true"
+  },
+  "act_getNetworkRequest_start": {
+    "message": "正在讀取請求 #$ID$ 的詳細資料",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_getNetworkRequest_ok": {
+    "message": "已讀取請求 #$ID$ 的詳細資料",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_getNetworkRequest_notFound": {
+    "message": "未記錄請求 #$ID$（id 不明或已被捨棄）。請重新執行 read_network_requests",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_start": {
+    "message": "正在模擬 $SETTINGS$",
+    "placeholders": {
+      "settings": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_ok": {
+    "message": "模擬已啟用：$SETTINGS$",
+    "placeholders": {
+      "settings": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_reset": {
+    "message": "已移除模擬"
+  },
+  "act_emulate_needInput": {
+    "message": "請提供 network、cpu_slowdown、color_scheme 或 reduced_motion，或設定 reset"
+  },
+  "act_mockNetwork_start": {
+    "message": "正在以 $OUTCOME$ 模擬符合「$PATTERN$」的請求",
+    "placeholders": {
+      "pattern": {
+        "content": "$1"
+      },
+      "outcome": {
+        "content": "$2"
+      }
+    }
+  },
+  "act_mockNetwork_ok": {
+    "message": "符合「$PATTERN$」的請求現在回傳 $OUTCOME$（$COUNT$ 個模擬啟用中）",
+    "placeholders": {
+      "pattern": {
+        "content": "$1"
+      },
+      "outcome": {
+        "content": "$2"
+      },
+      "count": {
+        "content": "$3"
+      }
+    }
+  },
+  "act_mockNetwork_cleared": {
+    "message": "已移除所有網路模擬"
+  },
+  "act_mockNetwork_needPattern": {
+    "message": "請提供 url_pattern，或設定 clear"
+  },
+  "act_measurePerformance_start": {
+    "message": "正在測量頁面效能"
+  },
+  "act_measurePerformance_ok": {
+    "message": "已測量頁面效能"
   },
   "act_pointer_fail": {
     "message": "指標操作失敗：$ERROR$",

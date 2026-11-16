@@ -12,7 +12,7 @@ import type { BrowserEngineName } from '../../browser/types';
 
 /** Only the content-script engine needs a note: its action list lacks the debugger-backed tools the template describes. */
 const CONTENT_SCRIPT_NOTE =
-  'This browser has no debugger. click_at, hover, drag, read_console_messages, read_network_requests, resize_viewport, screenshot, read_theme, audit_contrast, page_info, find_progress, wait_for_element, switch_frame, WebMCP tools and captcha tools are not available. Use click, fill, press, scroll, get_text and execute_javascript instead.';
+  'This browser has no debugger. click_at, hover, drag, read_console_messages, read_network_requests, get_network_request, emulate, mock_network, measure_performance, resize_viewport, screenshot, read_theme, audit_contrast, page_info, find_progress, wait_for_element, switch_frame, WebMCP tools and captcha tools are not available. Use click, fill, press, scroll, get_text and execute_javascript instead.';
 
 export class NavigatorPrompt extends BasePrompt {
   private systemMessage: SystemModelMessage;

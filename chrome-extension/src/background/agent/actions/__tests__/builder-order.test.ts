@@ -80,6 +80,10 @@ const DEFAULT_ACTION_NAMES = [
   'fs_write',
   'fs_list',
   'fs_search',
+  'get_network_request',
+  'emulate',
+  'mock_network',
+  'measure_performance',
   'map_site',
   'run_workflow',
 ];

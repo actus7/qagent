@@ -57,8 +57,8 @@ async function injectOverlayReceiver(tabId: number): Promise<boolean> {
   }
 }
 
-// Longest the action waits for the cursor to reach its target. The glide itself takes 300-450 ms.
-const AGENT_POINTER_WAIT_MS = 500;
+// Longest the action waits for the cursor to reach its target. The glide itself takes 120-220 ms (GLIDE_MAX_MS).
+const AGENT_POINTER_WAIT_MS = 250;
 
 /**
  * Glides the agent cursor to a viewport point (CSS px) before an action. Resolves once the content script

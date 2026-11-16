@@ -22,6 +22,8 @@ const RELEVANT_RESOURCE_TYPES = new Set([
 
 // A request still pending after this long is treated as long-polling/streaming and no longer blocks idleness
 const STALE_REQUEST_MS = 2000;
+// How often the idle condition is checked; idleness is detected at most this late.
+const NETWORK_POLL_MS = 50;
 
 const RELEVANT_CONTENT_TYPES = new Set([
   'text/html',
@@ -181,7 +183,7 @@ export async function waitForStableNetwork(page: PuppeteerPage, config: NetworkW
     const startTime = Date.now();
 
     while (true) {
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise(resolve => setTimeout(resolve, NETWORK_POLL_MS));
 
       const now = Date.now();
       const timeSinceLastActivity = (now - lastActivity) / 1000; // Convert to seconds

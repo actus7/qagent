@@ -92,6 +92,37 @@ describe('Executor completion state', () => {
     expect(emitEvent.mock.calls.map(([, state]) => state)).not.toContain(ExecutionState.TASK_OK);
   });
 
+  it('runs later periodic plans alongside the navigator, with a snapshot of the history', async () => {
+    const { executor } = createExecutorHarness();
+    const harness = executor as unknown as Record<string, unknown> & { context: Record<string, unknown> };
+    (harness.context.options as Record<string, number>).maxSteps = 2;
+    (harness.context.options as Record<string, number>).planningInterval = 1;
+    const snapshot = [{ role: 'user', content: 'state' }];
+    harness.context.messageManager = { cutMessages: vi.fn(), getMessages: vi.fn(() => snapshot) };
+    harness.navigator = { addStateMessageToMemory: vi.fn().mockResolvedValue(undefined) };
+    const order: string[] = [];
+    let finishPlan: (value: unknown) => void = () => {};
+    harness.runPlanner = vi.fn().mockImplementation((messages?: unknown) => {
+      order.push(messages ? 'parallel plan start' : 'blocking plan');
+      if (!messages) return Promise.resolve({ id: 'planner', result: { done: false } });
+      return new Promise(resolve => {
+        finishPlan = resolve;
+      });
+    });
+    harness.navigate = vi.fn().mockImplementation(async () => {
+      order.push(`navigate ${harness.context.nSteps}`);
+      harness.context.nSteps = (harness.context.nSteps as number) + 1;
+      // The parallel plan is still running while the navigator works; it settles afterwards.
+      if (harness.context.nSteps === 2) setTimeout(() => finishPlan({ id: 'planner', result: { done: false } }), 0);
+      return false;
+    });
+
+    await executor.execute();
+
+    expect(order).toEqual(['blocking plan', 'navigate 0', 'parallel plan start', 'navigate 1']);
+    expect(harness.runPlanner).toHaveBeenLastCalledWith(snapshot);
+  });
+
   it('limits follow-up task chain length and keeps the initial task', () => {
     const addNewTask = vi.fn();
     const executor = Object.create(Executor.prototype) as Executor;

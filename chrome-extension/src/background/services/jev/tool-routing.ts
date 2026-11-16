@@ -59,12 +59,17 @@ const ACTION_GROUPS = {
     actions: [
       'read_console_messages',
       'read_network_requests',
+      'get_network_request',
+      'emulate',
+      'mock_network',
+      'measure_performance',
       'page_info',
       'find_progress',
       'execute_javascript',
       'wait_for_element',
     ],
-    description: 'the task inspects console, network or page internals, or runs page JavaScript',
+    description:
+      'the task inspects console, network, performance or page internals, emulates slow network, CPU or dark mode, mocks API responses, or runs page JavaScript',
   },
 } as const;
 

@@ -5,6 +5,7 @@ import type { AgentOutput } from '../types';
 import { Actors, ExecutionState } from '../event/types';
 import { classifyModelError } from './errors';
 import { filterExternalContent } from '../messages/utils';
+import type { ModelMessage } from '../messages/model-messages';
 const logger = createLogger('PlannerAgent');
 
 // Define Zod schema for planner output
@@ -53,11 +54,13 @@ export class PlannerAgent extends BaseAgent<typeof plannerOutputSchema, PlannerO
     }
   }
 
-  async execute(): Promise<AgentOutput<PlannerOutput>> {
+  /** `snapshot`: the history as it was when a planner running in parallel with the navigator started. */
+  async execute(snapshot?: ModelMessage[]): Promise<AgentOutput<PlannerOutput>> {
+    // Read before any await: a navigator running alongside keeps changing the live history.
+    // State message should be the last one.
+    const messages = snapshot ?? this.context.messageManager.getMessages();
     try {
       await this.context.emitEvent(Actors.PLANNER, ExecutionState.STEP_START, 'Planning...');
-      // get all messages from the message manager, state message should be the last one
-      const messages = this.context.messageManager.getMessages();
       // Use full message history except the first one
       const plannerMessages = [this.prompt.getSystemMessage(), ...messages.slice(1)];
 

@@ -73,11 +73,11 @@
   },
   "app_metadata_description": {
     "description": "Extension description",
-    "message": "Chat about pages, plan and complete tasks in your browser tabs with AI and configurable providers."
+    "message": "Describe a test in plain words and AI runs it in your Chrome: clicks, fills forms, catches console and network errors, reports back."
   },
   "app_metadata_name": {
     "description": "Extension name",
-    "message": "QAgent: AI Browser Assistant"
+    "message": "QAgent: AI QA Agent for Your Browser"
   },
   "errors_unknown": {
     "message": "An unknown error has occurred"
@@ -1652,6 +1652,89 @@
   },
   "act_resizeViewport_needSize": {
     "message": "Provide width and height, or set reset to true"
+  },
+  "act_getNetworkRequest_start": {
+    "message": "Reading details of request #$ID$",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_getNetworkRequest_ok": {
+    "message": "Read details of request #$ID$",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_getNetworkRequest_notFound": {
+    "message": "Request #$ID$ is not recorded (unknown id or already dropped). Run read_network_requests again",
+    "placeholders": {
+      "id": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_start": {
+    "message": "Emulating $SETTINGS$",
+    "placeholders": {
+      "settings": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_ok": {
+    "message": "Emulation on: $SETTINGS$",
+    "placeholders": {
+      "settings": {
+        "content": "$1"
+      }
+    }
+  },
+  "act_emulate_reset": {
+    "message": "Emulation removed"
+  },
+  "act_emulate_needInput": {
+    "message": "Give network, cpu_slowdown, color_scheme or reduced_motion, or set reset to true"
+  },
+  "act_mockNetwork_start": {
+    "message": "Mocking requests matching \"$PATTERN$\" with $OUTCOME$",
+    "placeholders": {
+      "pattern": {
+        "content": "$1"
+      },
+      "outcome": {
+        "content": "$2"
+      }
+    }
+  },
+  "act_mockNetwork_ok": {
+    "message": "Requests matching \"$PATTERN$\" now get $OUTCOME$ ($COUNT$ mock(s) active)",
+    "placeholders": {
+      "pattern": {
+        "content": "$1"
+      },
+      "outcome": {
+        "content": "$2"
+      },
+      "count": {
+        "content": "$3"
+      }
+    }
+  },
+  "act_mockNetwork_cleared": {
+    "message": "All network mocks removed"
+  },
+  "act_mockNetwork_needPattern": {
+    "message": "Give url_pattern, or set clear to true"
+  },
+  "act_measurePerformance_start": {
+    "message": "Measuring page performance"
+  },
+  "act_measurePerformance_ok": {
+    "message": "Page performance measured"
   },
   "act_pointer_fail": {
     "message": "Pointer action failed: $ERROR$",

@@ -25,6 +25,7 @@ function toConsoleOptions(input: z.infer<typeof readConsoleMessagesActionSchema.
     pattern: input.pattern ?? null,
     limit: input.limit ?? null,
     clear: input.clear ?? null,
+    includeStack: input.include_stack ?? null,
   };
 }
 
@@ -43,7 +44,8 @@ export function createReadConsoleMessagesAction(context: AgentContext) {
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
     const page = await context.browserContext.getCurrentPage();
     if (!page.readConsoleMessages) return engineUnsupportedResult(context);
-    const entries = page.readConsoleMessages(toConsoleOptions(input));
+    const options = toConsoleOptions(input);
+    const entries = page.readConsoleMessages(options);
     if (entries.length === 0) {
       const msg = t('act_readConsoleMessages_none');
       context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
@@ -52,7 +54,7 @@ export function createReadConsoleMessagesAction(context: AgentContext) {
     const msg = t('act_readConsoleMessages_ok', [entries.length.toString()]);
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({
-      extractedContent: wrapUntrustedContent(formatConsoleEntries(entries)),
+      extractedContent: wrapUntrustedContent(formatConsoleEntries(entries, options.includeStack ?? false)),
       includeInMemory: true,
     });
   }, readConsoleMessagesActionSchema);

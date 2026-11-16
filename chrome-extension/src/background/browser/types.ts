@@ -1,6 +1,14 @@
 import type { DOMElementNode } from './dom/views';
 import type { BrowserContextConfig, BrowserState, PageState, TabInfo } from './views';
-import type { ConsoleEntry, ConsoleReadOptions, NetworkEntry, NetworkReadOptions } from './page-telemetry';
+import type {
+  ConsoleEntry,
+  ConsoleReadOptions,
+  NetworkEntry,
+  NetworkReadOptions,
+  RequestDetail,
+} from './page-telemetry';
+import type { EmulationSettings, NetworkMock } from './page-emulation';
+import type { PerformanceSample } from './page-performance';
 import type { Point, Size } from './page-pointer';
 import type { EvaluationOutcome } from './page-script';
 import type { PageFacts, PageInfoOptions } from './page-info';
@@ -87,6 +95,12 @@ export interface BrowserPageLike {
   // Inspection and pointer capabilities exist only on the chrome-debugger engine.
   readConsoleMessages?(options: ConsoleReadOptions): ConsoleEntry[];
   readNetworkRequests?(options: NetworkReadOptions): NetworkEntry[];
+  readNetworkRequestDetail?(id: number): Promise<RequestDetail | null>;
+  emulate?(settings: EmulationSettings): Promise<void>;
+  resetEmulation?(): Promise<void>;
+  addNetworkMock?(mock: NetworkMock): Promise<number>;
+  clearNetworkMocks?(): Promise<void>;
+  measurePerformance?(): Promise<PerformanceSample>;
   evaluateScript?(script: string): Promise<EvaluationOutcome>;
   setViewportSize?(size: Size, mobile: boolean): Promise<void>;
   resetViewport?(): Promise<void>;

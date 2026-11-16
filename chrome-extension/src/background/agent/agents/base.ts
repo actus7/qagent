@@ -14,6 +14,7 @@ import { Actors, ExecutionState } from '../event/types';
 import { getDefaultModelRequestsPerMinute, ProviderTypeEnum } from '@extension/storage';
 import { acquireRateLimitSlot } from '../rate-limiter';
 import { runWithFailover } from '../model-failover';
+import { supportsExplicitPromptCache, withPromptCacheBreakpoints } from './prompt-cache';
 
 const logger = createLogger('agent');
 const LLM_REQUEST_TIMEOUT_MS = 45_000;
@@ -309,7 +310,8 @@ export abstract class BaseAgent<T extends z.ZodType, M = unknown> {
       model: chatModel.model,
       ...chatModel.settings,
       ...this.callOptions,
-      messages,
+      // The tool schema, system prompt and earlier steps repeat on every call; cached they cost less and answer sooner.
+      messages: supportsExplicitPromptCache(chatModel.model) ? withPromptCacheBreakpoints(messages) : messages,
       // the history starts with the agent's system prompt
       allowSystemInMessages: true,
       abortSignal: signal,

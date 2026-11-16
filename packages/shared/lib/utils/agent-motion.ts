@@ -5,9 +5,9 @@ export interface AgentPoint {
   y: number;
 }
 
-export const GLIDE_MIN_MS = 300;
-export const GLIDE_MAX_MS = 450;
-const GLIDE_MS_PER_PX = 0.25;
+export const GLIDE_MIN_MS = 120;
+export const GLIDE_MAX_MS = 220;
+const GLIDE_MS_PER_PX = 0.12;
 // The arc bows sideways by at most this much, so long moves curve gently and short ones stay almost straight.
 const BOW_RATIO = 0.12;
 const BOW_MAX_PX = 80;

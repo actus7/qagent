@@ -58,7 +58,7 @@ import { isManagedProviderAllowed, type AssistantAttachment } from '@extension/s
 import { getManagedPolicy } from '../state/managedPolicyState';
 import { buildImageContentParts, indexFileAttachments } from '../services/assistant-attachments';
 import { isSimpleTask, reportStyleFor, type ReportStyle } from './task-kind';
-import { userMessage } from './messages/model-messages';
+import { userMessage, type ModelMessage } from './messages/model-messages';
 
 const logger = createLogger('Executor');
 const MAX_TASK_CHAIN_LENGTH = 50;
@@ -274,10 +274,14 @@ export class Executor {
         await this.routeToolsForHost(currentTask);
 
         // Run planner periodically for guidance
-        if (
+        const plannerDue =
           !this.plannerDisabledForTask &&
-          (context.nSteps % context.options.planningInterval === 0 || navigatorDone)
-        ) {
+          (context.nSteps % context.options.planningInterval === 0 || navigatorDone);
+        // The first plan and the check of a navigator "done" must come before the next navigator step. Later
+        // periodic plans run alongside the navigator, so their model call is off the critical path; such a plan
+        // guides the step after it.
+        const plannerInParallel = plannerDue && !navigatorDone && context.nSteps > 0;
+        if (plannerDue && !plannerInParallel) {
           const validatingDone = navigatorDone;
           navigatorDone = false;
           latestPlanOutput = await this.runPlanner();
@@ -294,8 +298,25 @@ export class Executor {
           }
         }
 
+        let parallelPlan: Promise<AgentOutput<PlannerOutput> | null> | null = null;
+        if (plannerInParallel) {
+          // The state is read once and shared: the navigator reuses the state message added here.
+          await this.navigator.addStateMessageToMemory();
+          this.context.messageManager.cutMessages();
+          parallelPlan = this.runPlanner(this.context.messageManager.getMessages());
+          // If the navigator throws first, the task ends there and this planner outcome is never read.
+          parallelPlan.catch(() => undefined);
+        }
+
         // Execute navigator
         navigatorDone = await this.navigate();
+
+        if (parallelPlan) {
+          latestPlanOutput = await parallelPlan;
+          if (this.checkTaskCompletion(latestPlanOutput)) {
+            break;
+          }
+        }
 
         // If navigator indicates completion, the next periodic planner run will validate it
         if (navigatorDone) {
@@ -398,17 +419,25 @@ export class Executor {
   /**
    * Helper method to run planner and store its output
    */
-  private async runPlanner(): Promise<AgentOutput<PlannerOutput> | null> {
+  /**
+   * Runs the planner. Without `snapshot` it reads the page, plans before the navigator and inserts the plan before
+   * the state message. With `snapshot` (the messages taken when it started in parallel with the navigator) the plan
+   * is appended, so it guides the next step.
+   */
+  private async runPlanner(snapshot?: ModelMessage[]): Promise<AgentOutput<PlannerOutput> | null> {
     const context = this.context;
     try {
-      // Add current browser state to memory; the navigator reuses it in the same step, so the page is read once
-      await this.navigator.addStateMessageToMemory();
-      const positionForPlan = this.context.messageManager.length() - 1;
+      let positionForPlan: number | undefined;
+      if (!snapshot) {
+        // Add current browser state to memory; the navigator reuses it in the same step, so the page is read once
+        await this.navigator.addStateMessageToMemory();
+        positionForPlan = this.context.messageManager.length() - 1;
+        this.context.messageManager.cutMessages();
+      }
 
       // Execute planner
-      this.context.messageManager.cutMessages();
       this.jevRuntime?.metrics.recordLlmCall();
-      const planOutput = await this.planner.execute();
+      const planOutput = await this.planner.execute(snapshot);
       // A planner failure counts like a navigator failure (see navigate), so a broken planner fails the task fast
       if (planOutput.error) throw new Error(planOutput.error);
       if (planOutput.result) {

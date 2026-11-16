@@ -81,6 +81,12 @@ import {
 
 import type { Action } from './action';
 import { createMapSiteAction } from './site-map';
+import {
+  createEmulateAction,
+  createGetNetworkRequestAction,
+  createMeasurePerformanceAction,
+  createMockNetworkAction,
+} from './devtools';
 import { createRunWorkflowAction } from './workflow';
 
 export { Action, InvalidInputError, buildDynamicActionSchema } from './action';
@@ -130,6 +136,10 @@ const CONTENT_SCRIPT_UNSUPPORTED_ACTIONS = new Set([
   'call_site_tool',
   'find_captcha',
   'solve_captcha',
+  'get_network_request',
+  'emulate',
+  'mock_network',
+  'measure_performance',
 ]);
 
 export class ActionBuilder {
@@ -219,6 +229,10 @@ export class ActionBuilder {
       createFsWriteAction(context),
       createFsListAction(context),
       createFsSearchAction(context),
+      createGetNetworkRequestAction(context),
+      createEmulateAction(context),
+      createMockNetworkAction(context),
+      createMeasurePerformanceAction(context),
       createMapSiteAction(context),
       createRunWorkflowAction(context, name => actions.find(action => action.name() === name)),
     ];
