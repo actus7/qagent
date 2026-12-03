@@ -49,12 +49,16 @@ export class MessageHistory {
    * Removes the last message from the history if it is a user message.
    * This is used to remove the state message from the history.
    */
+  /**
+   * Removes the most recent state message (a user message after the init messages). A plan can be appended after
+   * it when the planner runs in parallel with the navigator, so the search does not stop at the last message.
+   */
   removeLastStateMessage(): void {
-    if (this.messages.length > 2 && this.messages[this.messages.length - 1].message.role === 'user') {
-      const msg = this.messages.pop();
-      if (msg) {
-        this.totalTokens -= msg.metadata.tokens;
-      }
+    for (let index = this.messages.length - 1; index >= 2; index--) {
+      if (this.messages[index].message.role !== 'user') continue;
+      const [removed] = this.messages.splice(index, 1);
+      this.totalTokens -= removed.metadata.tokens;
+      return;
     }
   }
 
