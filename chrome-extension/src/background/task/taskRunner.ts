@@ -224,7 +224,15 @@ export async function runAssistantTask(
       status: 'running',
       startedAt: Date.now(),
     });
-    const { summary, messages: history } = await loadConversationContext(message.taskId);
+    // Independent reads: started together so the task memory does not wait for the conversation load
+    const memoryRequest = chatHistoryStore.getTaskMemory(message.taskId).catch(error => {
+      logger.error('Failed to read the task memory for follow-ups:', error);
+      return null;
+    });
+    const [{ summary, messages: history }, memory] = await Promise.all([
+      loadConversationContext(message.taskId),
+      memoryRequest,
+    ]);
     // The request being sent is already the last chat message; it is passed as the current task below.
     const previous = history
       .slice(0, -1)
@@ -233,10 +241,6 @@ export async function runAssistantTask(
     const conversation = [summary ? `summary of earlier messages: ${summary}` : '', ...previous]
       .filter(Boolean)
       .join('\n');
-    const memory = await chatHistoryStore.getTaskMemory(message.taskId).catch(error => {
-      logger.error('Failed to read the task memory for follow-ups:', error);
-      return null;
-    });
     const currentTask = [message.task, buildFileAttachmentNote(message.attachments)].filter(Boolean).join('\n\n');
     const task = composeFollowUpTask({ memory, history: conversation, currentTask });
     // Only the panel can answer ask_user or hand control back, so other runs never wait for a person.

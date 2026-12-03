@@ -39,6 +39,7 @@ function createExecutor(context: ReturnType<typeof createAgentContext>, planner:
     planner,
     navigator: { addStateMessageToMemory: vi.fn().mockResolvedValue(undefined) },
     plannerDisabledForTask: false,
+    plannerFailures: 0,
     generalSettings: undefined,
     loopDetectionState: {},
     navigate: vi.fn().mockResolvedValue(false),
@@ -125,7 +126,9 @@ describe('Executor planner failures', () => {
     const output = await (executor as unknown as { runPlanner: () => Promise<unknown> }).runPlanner();
 
     expect(output).toBeNull();
-    expect(context.consecutiveFailures).toBe(1);
+    // Planner failures are counted apart from navigator failures, so a navigator success cannot reset them
+    expect((executor as unknown as { plannerFailures: number }).plannerFailures).toBe(1);
+    expect(context.consecutiveFailures).toBe(0);
     expect((executor as unknown as { plannerDisabledForTask: boolean }).plannerDisabledForTask).toBe(false);
   });
 });

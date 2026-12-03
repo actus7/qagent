@@ -456,6 +456,15 @@ export class NavigatorAgent extends BaseAgent<NavigatorOutputSchema, NavigatorRe
     }
   }
 
+  /** True when an action after the first takes an element index, the only case the page-change check applies to. */
+  private batchHasLaterIndexedAction(actions: Record<string, unknown>[]): boolean {
+    return actions.slice(1).some(action => {
+      const actionName = Object.keys(action)[0];
+      const actionInstance = this.actionRegistry.getAction(actionName);
+      return actionInstance !== undefined && actionInstance.getIndexArg(action[actionName]) !== null;
+    });
+  }
+
   private async runActions(actions: Record<string, unknown>[]): Promise<ActionResult[]> {
     const results: ActionResult[] = [];
     let errCount = 0;
@@ -466,10 +475,11 @@ export class NavigatorAgent extends BaseAgent<NavigatorOutputSchema, NavigatorRe
     const browserState = await browserContext.getCachedState(this.context.options.useVision);
     this.context.actionState = browserState;
     await browserContext.removeHighlight();
-    // Only a second indexed action needs to know whether the page changed, and the baseline must be the page as it
+    // Only a later indexed action needs to know whether the page changed, and the baseline must be the page as it
     // is now (after the LLM latency), or late-loading content would cut the batch as "something new appeared".
-    const cachedPathHashes =
-      actions.length > 1 ? await calcBranchPathHashSet(await browserContext.getState(false)) : undefined;
+    const cachedPathHashes = this.batchHasLaterIndexedAction(actions)
+      ? await calcBranchPathHashSet(await browserContext.getState(false))
+      : undefined;
 
     for (const [i, action] of actions.entries()) {
       const actionName = Object.keys(action)[0];

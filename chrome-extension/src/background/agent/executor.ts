@@ -96,6 +96,8 @@ export class Executor {
   private readonly generalSettings: GeneralSettingsConfig | undefined;
   private loopDetectionState: LoopDetectionState = createLoopDetectionState();
   private plannerDisabledForTask = false;
+  // Kept apart from context.consecutiveFailures: a navigator success in the same step must not hide planner failures
+  private plannerFailures = 0;
   // The most recent planner/navigator failure, named in the max-failures message.
   private lastFailure: unknown = undefined;
   private readonly reportStyle: ReportStyle;
@@ -238,6 +240,7 @@ export class Executor {
     context.nSteps = 0;
     // Single-goal requests run without planner calls: the navigator starts directly and its done is final
     this.plannerDisabledForTask = isSimpleTask(currentTask);
+    this.plannerFailures = 0;
     this.lastFailure = undefined;
     this.loopDetectionState = createLoopDetectionState();
     this.routedHost = null;
@@ -275,8 +278,7 @@ export class Executor {
 
         // Run planner periodically for guidance
         const plannerDue =
-          !this.plannerDisabledForTask &&
-          (context.nSteps % context.options.planningInterval === 0 || navigatorDone);
+          !this.plannerDisabledForTask && (context.nSteps % context.options.planningInterval === 0 || navigatorDone);
         // The first plan and the check of a navigator "done" must come before the next navigator step. Later
         // periodic plans run alongside the navigator, so their model call is off the critical path; such a plan
         // guides the step after it.
@@ -443,6 +445,7 @@ export class Executor {
       if (planOutput.result) {
         this.context.messageManager.addPlan(JSON.stringify(planOutput.result), positionForPlan);
       }
+      this.plannerFailures = 0;
       return planOutput;
     } catch (error) {
       if (error instanceof RequestCancelledError) {
@@ -466,10 +469,10 @@ export class Executor {
         logger.error(`Failed to execute planner: ${error}`);
         throw error;
       }
-      context.consecutiveFailures++;
+      this.plannerFailures++;
       this.lastFailure = error;
       logger.error(`Failed to execute planner: ${error}`);
-      if (context.consecutiveFailures >= context.options.maxFailures) throw this.maxFailuresError();
+      if (this.plannerFailures >= context.options.maxFailures) throw this.maxFailuresError();
       return null;
     }
   }
@@ -562,20 +565,26 @@ export class Executor {
   private async applyJevPreflight(task: string): Promise<void> {
     const runtime = this.jevRuntime;
     if (!runtime) return;
+    // Independent: the skip decision only sets a flag, the routing hint only adds a message, so they run together
+    await Promise.all([
+      this.applyPlannerSkip(runtime, task),
+      isJevFeatureOn(runtime, 'pluginRouting') ? this.addPluginRoutingHint(runtime, task) : undefined,
+    ]);
+  }
+
+  private async applyPlannerSkip(runtime: JevRuntime, task: string): Promise<void> {
     // QA and report tasks keep the planner: its validation writes the structured report
-    if (!this.plannerDisabledForTask && this.reportStyle === 'concise' && isJevFeatureOn(runtime, 'plannerSkip')) {
-      const singleStep = await decideWithJev(
-        runtime,
-        'plannerSkip',
-        buildPlannerSkipRequest(task),
-        decidePlannerSkip,
-        this.context.controller.signal,
-      );
-      if (singleStep) this.plannerDisabledForTask = true;
+    if (this.plannerDisabledForTask || this.reportStyle !== 'concise' || !isJevFeatureOn(runtime, 'plannerSkip')) {
+      return;
     }
-    if (isJevFeatureOn(runtime, 'pluginRouting')) {
-      await this.addPluginRoutingHint(runtime, task);
-    }
+    const singleStep = await decideWithJev(
+      runtime,
+      'plannerSkip',
+      buildPlannerSkipRequest(task),
+      decidePlannerSkip,
+      this.context.controller.signal,
+    );
+    if (singleStep) this.plannerDisabledForTask = true;
   }
 
   private async addPluginRoutingHint(runtime: JevRuntime, task: string): Promise<void> {
@@ -620,7 +629,7 @@ export class Executor {
 
   private isCleanStep(): boolean {
     const { consecutiveFailures, paused, stopped } = this.context;
-    return consecutiveFailures === 0 && !paused && !stopped;
+    return consecutiveFailures === 0 && this.plannerFailures === 0 && !paused && !stopped;
   }
 
   /** Jev done-check: when confident, the task finishes with the last results as its final answer, like a done action. */
@@ -628,6 +637,8 @@ export class Executor {
     const runtime = this.jevRuntime;
     // QA and report tasks need the LLM's structured report; a Jev "done" would replace it with a short summary.
     if (!runtime || this.reportStyle !== 'concise' || !isJevFeatureOn(runtime, 'doneCheck')) return false;
+    // With the planner on, a navigator done is validated by the planner; Jev must not finish the task around that check.
+    if (!this.plannerDisabledForTask) return false;
     const state = await this.context.browserContext.getCachedState();
     const recentResults = this.context.runActions
       .slice(-DONE_CHECK_RESULTS)
@@ -673,7 +684,10 @@ export class Executor {
       }
     }
 
-    if (this.context.consecutiveFailures >= this.context.options.maxFailures) {
+    if (
+      this.context.consecutiveFailures >= this.context.options.maxFailures ||
+      this.plannerFailures >= this.context.options.maxFailures
+    ) {
       logger.error(`Stopping due to ${this.context.options.maxFailures} consecutive failures`);
       throw this.maxFailuresError();
     }
