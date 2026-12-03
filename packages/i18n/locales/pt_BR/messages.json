@@ -56,6 +56,9 @@
       }
     }
   },
+  "chat_browser_portDisconnected": {
+    "message": "A conexão com o segundo plano foi perdida. Reabra o painel lateral para reconectar."
+  },
   "chat_browser_statusLoading": {
     "message": "Carregando status do companion..."
   },

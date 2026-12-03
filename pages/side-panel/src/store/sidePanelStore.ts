@@ -97,5 +97,7 @@ export const useSidePanelStore = create<SidePanelStore>()((set, get) => ({
       showStopButton: false,
       isFollowUpMode: false,
       isHistoricalSession: false,
+      isRecording: false,
+      isProcessingSpeech: false,
     }),
 }));

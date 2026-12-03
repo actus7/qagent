@@ -18,7 +18,7 @@ interface ComposeAreaProps {
   onSendMessage: (text: string, displayText?: string, attachments?: AssistantAttachment[]) => Promise<boolean>;
   onStopTask: () => void;
   onMicToggle: () => void;
-  onRegisterInputSetter: (setter: (text: string) => void) => void;
+  onRegisterInputSetter: (setter: ((text: string) => void) | null) => void;
   /** Set when the open past session can be replayed; the replay runs through the /replay command. */
   replaySessionId: string | null;
   savedPrompts: SavedPrompt[];

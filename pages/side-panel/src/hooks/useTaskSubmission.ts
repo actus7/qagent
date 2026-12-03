@@ -168,12 +168,16 @@ export const useTaskSubmission = ({
   const handleStopTask = async () => {
     try {
       setIsStopping(true);
+      ensureConnection();
       await sendMessage({
         type: 'cancel_task',
       });
     } catch (err) {
       console.error('cancel_task error', errorText(err));
       setIsStopping(false);
+      // Without a port the task cannot be stopped from here, so the composer must not stay locked on "running"
+      setInputEnabled(true);
+      setShowStopButton(false);
       appendMessage({
         actor: Actors.SYSTEM,
         content: errorText(err),

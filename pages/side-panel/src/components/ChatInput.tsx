@@ -42,7 +42,7 @@ interface ChatInputProps {
   disabled: boolean;
   placeholder?: string;
   footer?: ReactNode;
-  setContent?: (setter: (text: string) => void) => void;
+  setContent?: (setter: ((text: string) => void) | null) => void;
   action:
     | { type: 'send' }
     | { type: 'stop'; onStopTask: () => void }
@@ -176,9 +176,10 @@ function ChatInput({
   };
 
   useEffect(() => {
-    if (setContent) {
-      setContent(setText);
-    }
+    if (!setContent) return;
+    setContent(setText);
+    // Unregister on unmount so a later setInputText does not write into a dead composer
+    return () => setContent(null);
   }, [setContent]);
 
   useEffect(() => {

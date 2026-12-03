@@ -56,6 +56,9 @@
       }
     }
   },
+  "chat_browser_portDisconnected": {
+    "message": "Lost the connection to the background. Reopen the side panel to reconnect."
+  },
   "chat_browser_statusLoading": {
     "message": "Loading companion status..."
   },

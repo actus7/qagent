@@ -56,6 +56,9 @@
       }
     }
   },
+  "chat_browser_portDisconnected": {
+    "message": "與背景程式的連線已中斷。請重新開啟側邊面板以重新連線。"
+  },
   "chat_browser_statusLoading": {
     "message": "正在載入伴隨程式狀態…"
   },

@@ -39,6 +39,7 @@ import type {
   BrowserFramePayload,
   BrowserInputPayload,
   BrowserStatusPayload,
+  SidePanelCommandMessage,
   SidePanelResponseMessage,
 } from './types/port';
 
@@ -109,7 +110,7 @@ const SidePanel = () => {
   }, []);
 
   // Stable identity: ChatInput re-registers its setter in an effect that depends on this callback.
-  const registerInputSetter = useCallback((setter: (text: string) => void) => {
+  const registerInputSetter = useCallback((setter: ((text: string) => void) | null) => {
     setInputTextRef.current = setter;
   }, []);
 
@@ -347,27 +348,42 @@ const SidePanel = () => {
     );
   });
 
+  // Returns false (and reports the error in the chat) when the command could not reach the background.
+  const sendCommand = (message: SidePanelCommandMessage) => {
+    try {
+      sendMessage(message);
+      return true;
+    } catch (error) {
+      appendMessage({
+        actor: Actors.SYSTEM,
+        content: error instanceof Error ? error.message : String(error),
+        timestamp: Date.now(),
+      });
+      return false;
+    }
+  };
+
   const handleTogglePause = () => {
-    sendMessage({ type: isPaused ? 'resume_task' : 'pause_task' });
+    if (!sendCommand({ type: isPaused ? 'resume_task' : 'pause_task' })) return;
     setIsPaused(!isPaused);
   };
 
   // Manual takeover is a pause the user labels as "I am doing this step"; the background pause does the work.
   const handleTakeOver = () => {
-    sendMessage({ type: 'pause_task' });
+    if (!sendCommand({ type: 'pause_task' })) return;
     setIsPaused(true);
     setTakeover({ source: 'user', message: '' });
   };
 
   const handleReturnToAgent = () => {
-    sendMessage({ type: 'resume_task' });
+    if (!sendCommand({ type: 'resume_task' })) return;
     setIsPaused(false);
     setTakeover(null);
   };
 
   // The answer goes to the waiting ask_user action and is added to the chat as the user's message.
   const handleAnswerQuestion = (answer: string) => {
-    sendMessage({ type: 'answer_question', text: answer });
+    if (!sendCommand({ type: 'answer_question', text: answer })) return;
     setQuestion(null);
     void appendMessage({ actor: Actors.USER, content: answer, timestamp: Date.now() }, sessionIdRef.current);
   };
@@ -414,8 +430,9 @@ const SidePanel = () => {
             onSessionBookmark={handleSessionBookmark}
           />
         </div>
-      ) : (
-        <>
+      ) : null}
+      {/* Stays mounted while history is shown: unmounting the composer dropped its draft, attachments and prefill */}
+      <div className={showHistory ? 'hidden' : 'contents'}>
           <WorkflowRecordControl sendMessage={sendMessage} ensureConnection={ensureConnection} />
           {isAgentBrowserEngine && hasConfiguredModels ? (
             <BrowserPreview
@@ -478,8 +495,7 @@ const SidePanel = () => {
             onRegisterInputSetter={registerInputSetter}
             replaySessionId={replaySessionId}
           />
-        </>
-      )}
+      </div>
       {showSettings ? (
         <SettingsModal
           chatDebugMode={chatDebugMode}
