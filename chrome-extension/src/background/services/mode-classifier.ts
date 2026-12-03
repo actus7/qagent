@@ -39,7 +39,8 @@ export async function classifyMode(
   // An organisation that restricts providers must list Jev before message text is sent to it.
   const jevAllowed = isManagedProviderAllowed({ id: 'jev', type: 'jev' }, getManagedPolicy());
   if (jev?.apiKey && jevAllowed) {
-    return resolveMode(text, previous, jev, error => logger.error('Jev mode inference failed:', error));
+    const jevMode = await resolveMode(text, previous, jev, error => logger.error('Jev mode inference failed:', error));
+    if (jevMode) return jevMode;
   }
 
   try {

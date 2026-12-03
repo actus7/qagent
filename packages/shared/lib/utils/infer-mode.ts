@@ -123,24 +123,23 @@ const JEV_MODE_QUESTION = {
 } as const;
 
 /**
- * Mode selection with Jev when a key is configured, falling back to {@link inferMode} when Jev is not configured,
- * fails, or is not confident. The heuristic is the floor; Jev only ever improves on it.
+ * Jev's confident mode choice, or null when Jev is not configured, fails, or is not confident. A null means the
+ * caller should ask the user's model next, not settle on the heuristic.
  */
 export async function resolveMode(
   text: string,
   previous: AssistantMode,
   jev: JevCredentials | null,
   onError: (error: unknown) => void = () => {},
-): Promise<AssistantMode> {
-  if (jev?.apiKey) {
-    try {
-      const { mode } = await askSystemOne(jev, { message: text, previous_mode: previous }, { mode: JEV_MODE_QUESTION });
-      if (mode?.type === 'choice' && isMode(mode.choice) && mode.confidence >= JEV_MODE_MIN_CONFIDENCE) {
-        return mode.choice;
-      }
-    } catch (error) {
-      onError(error);
+): Promise<AssistantMode | null> {
+  if (!jev?.apiKey) return null;
+  try {
+    const { mode } = await askSystemOne(jev, { message: text, previous_mode: previous }, { mode: JEV_MODE_QUESTION });
+    if (mode?.type === 'choice' && isMode(mode.choice) && mode.confidence >= JEV_MODE_MIN_CONFIDENCE) {
+      return mode.choice;
     }
+  } catch (error) {
+    onError(error);
   }
-  return inferMode(text, previous);
+  return null;
 }

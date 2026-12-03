@@ -40,14 +40,14 @@ describe('inferMode (verb heuristic)', () => {
   });
 });
 
-describe('resolveMode (Jev with heuristic fallback)', () => {
+describe('resolveMode (Jev answer or null, so the caller can ask the user model)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('does not call Jev without an API key', async () => {
     const fetch = jevReply('act', 1);
     vi.stubGlobal('fetch', fetch);
-    expect(await resolveMode('Qual é o prazo?', 'chat', { apiKey: '', model: 'jev-latest' })).toBe('chat');
-    expect(await resolveMode('Qual é o prazo?', 'chat', null)).toBe('chat');
+    expect(await resolveMode('Qual é o prazo?', 'chat', { apiKey: '', model: 'jev-latest' })).toBeNull();
+    expect(await resolveMode('Qual é o prazo?', 'chat', null)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -63,18 +63,18 @@ describe('resolveMode (Jev with heuristic fallback)', () => {
     expect(body.questions.mode.type).toBe('choice');
   });
 
-  it('falls back to the heuristic when Jev is not confident', async () => {
+  it('returns null when Jev is not confident, so the user model decides', async () => {
     vi.stubGlobal('fetch', jevReply('act', 0.3));
-    expect(await resolveMode('Qual é o prazo?', 'chat', jev)).toBe('chat');
+    expect(await resolveMode('Qual é o prazo?', 'chat', jev)).toBeNull();
   });
 
-  it('falls back to the heuristic and reports the error when Jev fails', async () => {
+  it('returns null and reports the error when Jev fails, so the user model decides', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })),
     );
     const onError = vi.fn();
-    expect(await resolveMode('Clique no botão Anexar', 'chat', jev, onError)).toBe('act');
+    expect(await resolveMode('Clique no botão Anexar', 'chat', jev, onError)).toBeNull();
     expect(onError).toHaveBeenCalledOnce();
   });
 });
