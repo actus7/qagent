@@ -9,6 +9,7 @@ import {
   type JevFeature,
 } from '@extension/storage';
 import { PANEL_CLASS, TEXT_INPUT_CLASS } from './constants';
+import { NOTICE_CLASS } from '../notice';
 
 const FEATURE_LABEL_KEYS = {
   doneCheck: 'options_models_jev_feature_doneCheck',
@@ -58,6 +59,8 @@ export function JevSection() {
   };
 
   const changeThreshold = (feature: JevFeature, value: string) => {
+    // Number('') is 0, which would save a threshold that lets every answer through; an empty field keeps the last value.
+    if (value.trim() === '') return;
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
     setConfig({ ...config, thresholds: { ...config.thresholds, [feature]: parsed } });
@@ -69,7 +72,7 @@ export function JevSection() {
     <div>
       <h3 className="mb-1 text-left text-lg font-semibold text-foreground">{t('options_models_jev_header')}</h3>
       <p className="mb-2 text-sm text-muted-foreground">{t('options_models_jev_desc')}</p>
-      <p className="mb-4 text-sm font-medium text-destructive">{t('options_models_jev_autoClassify')}</p>
+      <p className={`mb-4 ${NOTICE_CLASS}`}>{t('options_models_jev_autoClassify')}</p>
 
       <div className={`${PANEL_CLASS} space-y-3`}>
         <div className="flex items-center gap-3">
@@ -109,7 +112,7 @@ export function JevSection() {
           {t('options_models_jev_accel_header')}
         </legend>
         <p className="text-sm text-muted-foreground">{t('options_models_jev_accel_desc')}</p>
-        <p className="text-sm font-medium text-destructive">{t('options_models_jev_accel_warning')}</p>
+        <p className={NOTICE_CLASS}>{t('options_models_jev_accel_warning')}</p>
 
         {JEV_FEATURES.map(feature => {
           const on = config.features[feature];

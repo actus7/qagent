@@ -7,6 +7,7 @@ import {
   type McpBridgeConfig,
 } from '@extension/storage';
 import { t } from '@extension/i18n';
+import { NOTICE_CLASS } from './notice';
 
 const toggleClass =
   "peer h-6 w-11 rounded-full bg-input peer-checked:bg-primary peer-focus:ring-4 peer-focus:ring-ring peer-focus:outline-hidden after:absolute after:top-[2px] after:left-[2px] after:size-5 after:rounded-full after:border after:border-input after:bg-card after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-card";
@@ -120,7 +121,7 @@ export const McpBridgeSettings = () => {
             <h3 className="text-base font-medium text-foreground">{t('options_mcp_enable')}</h3>
             <p className="text-sm font-normal text-muted-foreground">{t('options_mcp_enable_desc')}</p>
             {!config.enabled && !isValidMcpBridgeToken(config.token) && (
-              <p className="text-sm font-normal text-destructive">{t('options_mcp_enable_needs_token')}</p>
+              <p className={NOTICE_CLASS}>{t('options_mcp_enable_needs_token')}</p>
             )}
           </div>
           <div className="relative inline-flex cursor-pointer items-center">
@@ -180,7 +181,7 @@ export const McpBridgeSettings = () => {
               <option value="codex">{t('options_mcp_cli_codex')}</option>
             </select>
           </div>
-          <p className="text-sm font-medium text-destructive">{t('options_mcp_cli_warning')}</p>
+          <p className={NOTICE_CLASS}>{t('options_mcp_cli_warning')}</p>
         </div>
 
         <div className="flex items-center justify-between">

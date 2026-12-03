@@ -1,6 +1,7 @@
 import { t } from '@extension/i18n';
 import { ProviderTypeEnum } from '@extension/storage';
 import { PANEL_CLASS, SECTION_CARD_CLASS, SELECT_CLASS } from './constants';
+import { NOTICE_CLASS } from '../notice';
 import { ModelOptions } from './ModelOptions';
 import type { AvailableModel, ProviderMap } from './types';
 
@@ -27,9 +28,7 @@ export function SpeechToTextSection({
         {t('options_models_speechToText_header')}
       </h2>
       <p className="mb-2 text-sm text-muted-foreground">{t('options_models_stt_desc')}</p>
-      {!hasGeminiModels && (
-        <p className="mb-4 text-sm font-medium text-destructive">{t('options_models_stt_requiresGemini')}</p>
-      )}
+      {!hasGeminiModels && <p className={`mb-4 ${NOTICE_CLASS}`}>{t('options_models_stt_requiresGemini')}</p>}
 
       <div className={PANEL_CLASS}>
         <div className="flex items-center">

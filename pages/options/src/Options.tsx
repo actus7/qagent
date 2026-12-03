@@ -76,24 +76,25 @@ const Options = () => {
   };
 
   return (
-    <div data-locale={currentLocale} className="flex min-h-screen min-w-3xl bg-background text-foreground">
+    <div data-locale={currentLocale} className="flex min-h-screen bg-background text-foreground">
       {/* Vertical Navigation Bar */}
-      <nav className="w-48 border-r border-border bg-card">
+      <nav aria-label={t('options_nav_header')} className="w-56 shrink-0 border-r border-border bg-card">
         <div className="p-4">
-          <h1 className="mb-6 text-xl font-bold text-foreground">{t('options_nav_header')}</h1>
-          <ul className="space-y-2">
+          <h1 className="mb-6 px-2 text-xl font-bold text-foreground">{t('options_nav_header')}</h1>
+          <ul className="space-y-1">
             {tabs.map(item => (
               <li key={item.id}>
                 <Button
                   size="compact"
                   variant="ghost"
+                  aria-current={activeTab === item.id ? 'page' : undefined}
                   onClick={() => handleTabClick(item.id)}
-                  className={`flex w-full items-center space-x-2 rounded-lg px-4 py-2 text-left text-base ${
+                  className={`flex w-full items-center justify-start gap-3 rounded-lg px-3 py-2 text-left text-base whitespace-nowrap ${
                     activeTab === item.id
                       ? 'bg-accent font-medium text-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   }`}>
-                  <item.icon className="size-4" />
+                  <item.icon className="size-4 shrink-0" />
                   <span>{item.label}</span>
                 </Button>
               </li>
@@ -103,8 +104,8 @@ const Options = () => {
       </nav>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-8">
-        <div className="mx-auto max-w-(--breakpoint-lg) min-w-lg">
+      <main className="min-w-0 flex-1 p-8">
+        <div className="mx-auto w-full max-w-(--breakpoint-lg)">
           <Suspense fallback={<div>{t('options_common_loading')}</div>}>{renderTabContent()}</Suspense>
         </div>
       </main>
