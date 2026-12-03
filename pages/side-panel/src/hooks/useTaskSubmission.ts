@@ -117,19 +117,14 @@ export const useTaskSubmission = ({
       if (!tabId) {
         throw new Error(t('errors_noActiveTab'));
       }
-      const mode = await requestMode(trimmedText, lastModeRef.current, workspace.modelAgent);
-      if (mode === 'act' && workspace.selectedTabs.length === 0) throw new Error(copy.noActive);
-      lastModeRef.current = mode;
-      workspace.setMode(mode);
-
       setInputEnabled(false);
       setShowStopButton(true);
 
-      // Create a new chat session for this task if not in follow-up mode
+      // The message shows before the mode is classified: classifying can wait on a model call, and the user must
+      // see their message at once.
       if (!sessionIdRef.current) {
         await createTaskSession(displayText || text);
       }
-
       await appendMessage(
         {
           actor: Actors.USER,
@@ -138,6 +133,12 @@ export const useTaskSubmission = ({
         },
         sessionIdRef.current,
       );
+
+      const mode = await requestMode(trimmedText, lastModeRef.current, workspace.modelAgent);
+      if (mode === 'act' && workspace.selectedTabs.length === 0) throw new Error(copy.noActive);
+      lastModeRef.current = mode;
+      workspace.setMode(mode);
+
       setIsHistoricalSession(false);
       setLastEvent(null);
       setIsPaused(false);
