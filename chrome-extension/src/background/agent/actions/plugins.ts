@@ -26,7 +26,7 @@ export function createCallPluginToolAction(context: AgentContext) {
     const intent = input.intent || t('act_callPluginTool_start', [input.plugin, input.tool]);
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
 
-    // Resolved at run time, so a plugin saved earlier in the same task can be called right away.
+    // Resolved at run time. An agent-saved plugin stays disabled until the user enables it, so it is not callable yet.
     const plugin = findEnabledPlugin(await browserPluginsStore.getAll(), input.plugin);
     const tool = plugin?.tools.find(item => item.name === input.tool);
     if (!plugin || !tool) {
@@ -94,7 +94,8 @@ export function createSavePluginAction(context: AgentContext) {
     const plugin: BrowserPlugin = {
       ...draft,
       id: target?.id ?? crypto.randomUUID(),
-      enabled: target?.enabled ?? true,
+      // Agent-written code never runs on its own: it is saved disabled until the user enables it in Options.
+      enabled: false,
       createdBy: 'agent',
       createdAt: target?.createdAt ?? now,
       updatedAt: now,
@@ -105,7 +106,7 @@ export function createSavePluginAction(context: AgentContext) {
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     const toolNames = plugin.tools.map(tool => tool.name).join(', ') || '-';
     return new ActionResult({
-      extractedContent: `${msg}\nid: ${plugin.id}\ntools: ${toolNames}`,
+      extractedContent: `${msg}\nid: ${plugin.id}\ntools: ${toolNames}\n${t('act_savePlugin_needsEnable')}`,
       includeInMemory: true,
     });
   }, savePluginActionSchema);

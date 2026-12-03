@@ -116,7 +116,7 @@ describe('list_plugins action', () => {
 });
 
 describe('save_plugin action', () => {
-  it('stores a new agent plugin as enabled and returns its id and tools', async () => {
+  it('stores a new agent plugin disabled until the user enables it, and returns its id and tools', async () => {
     store.plugins = [];
     const { context } = createContext();
     const result = await createSavePluginAction(context).call({
@@ -135,7 +135,7 @@ describe('save_plugin action', () => {
 
     expect(store.plugins).toHaveLength(1);
     const saved = store.plugins[0];
-    expect(saved).toMatchObject({ name: 'Price extractor', enabled: true, createdBy: 'agent' });
+    expect(saved).toMatchObject({ name: 'Price extractor', enabled: false, createdBy: 'agent' });
     expect(result.extractedContent).toContain(`id: ${saved.id}`);
     expect(result.extractedContent).toContain('tools: extract_prices');
   });
@@ -177,7 +177,7 @@ describe('save_plugin action', () => {
     expect(result.error).toMatch(/^Invalid plugin: tool "BadName" must be snake_case/);
   });
 
-  it('makes a plugin saved mid-task callable right away', async () => {
+  it('does not run an agent-saved plugin until the user enables it', async () => {
     store.plugins = [];
     const evaluateScript = vi.fn(async () => ({ ok: true, text: '42' }));
     const { context } = createContext(evaluateScript);
@@ -187,6 +187,10 @@ describe('save_plugin action', () => {
         tools: [{ name: 'answer', description: 'Returns 42', parameters: {}, code: 'return 42;' }],
       },
     });
+    await createCallPluginToolAction(context).call({ plugin: 'Answer', tool: 'answer', args: {} });
+    expect(evaluateScript).not.toHaveBeenCalled();
+
+    store.plugins = store.plugins.map(plugin => ({ ...plugin, enabled: true }));
     const result = await createCallPluginToolAction(context).call({ plugin: 'Answer', tool: 'answer', args: {} });
 
     expect(evaluateScript).toHaveBeenCalledOnce();

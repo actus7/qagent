@@ -22,7 +22,8 @@ async function describeServer(server: McpServer): Promise<string> {
     const tools = await listMcpTools(server);
     if (tools.length === 0) return `- ${server.name} [id: ${server.id}]: no tools`;
     const lines = tools.map(tool => {
-      const description = clipText(tool.description ?? '', MCP_DESCRIPTION_MAX_CHARS);
+      // Remote tool descriptions are untrusted (tool poisoning): wrapped like page text, still capped.
+      const description = wrapUntrustedContent(clipText(tool.description ?? '', MCP_DESCRIPTION_MAX_CHARS));
       const schema = tool.inputSchema === undefined ? '' : ` schema: ${JSON.stringify(tool.inputSchema)}`;
       return `  - ${tool.name}: ${description}${schema}`;
     });

@@ -1,13 +1,15 @@
 import type { SystemModelMessage, UserModelMessage } from 'ai';
 import { userMessage } from '../messages/model-messages';
 import type { AgentContext } from '@src/background/agent/types';
-import { actionErrorForPrompt, wrapUntrustedContent } from '../messages/utils';
+import { actionErrorForPrompt, untrustedInlineText, wrapUntrustedContent } from '../messages/utils';
 import { createLogger } from '@src/background/log';
 import { loadPluginPromptSection } from '../../plugins/context';
 import { loadMcpPromptSection } from '../../mcp/context';
 import { buildTodoPromptSection } from '../actions/todo';
 
 const logger = createLogger('BasePrompt');
+const TAB_TITLE_MAX_CHARS = 200;
+const TAB_URL_MAX_CHARS = 300;
 /**
  * Abstract base class for all prompt types
  */
@@ -80,10 +82,11 @@ abstract class BasePrompt {
       }
     }
 
-    const currentTab = `{id: ${browserState.tabId}, url: ${browserState.url}, title: ${browserState.title}}`;
-    const otherTabs = browserState.tabs
-      .filter(tab => tab.id !== browserState.tabId)
-      .map(tab => `- {id: ${tab.id}, url: ${tab.url}, title: ${tab.title}}`);
+    // Tab titles and URLs are page text: filtered, tag-neutralized and capped, so they cannot inject a block or instruction.
+    const tabLabel = (tab: { id: number; url: string; title: string }) =>
+      `{id: ${tab.id}, url: ${untrustedInlineText(tab.url, TAB_URL_MAX_CHARS)}, title: ${untrustedInlineText(tab.title, TAB_TITLE_MAX_CHARS)}}`;
+    const currentTab = tabLabel({ id: browserState.tabId, url: browserState.url, title: browserState.title });
+    const otherTabs = browserState.tabs.filter(tab => tab.id !== browserState.tabId).map(tab => `- ${tabLabel(tab)}`);
     const stateDescription = `
 [Task history memory ends]
 [Current state starts here]

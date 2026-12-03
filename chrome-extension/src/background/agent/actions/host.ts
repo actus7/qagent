@@ -39,8 +39,9 @@ function createHostAction(context: AgentContext, spec: HostActionSpec) {
       return new ActionResult({ extractedContent: `${msg}\n${body}`, includeInMemory: true });
     } catch (error) {
       const msg = t('act_host_fail', [spec.label]);
+      // The reason can echo daemon or command output, so it is untrusted like the result body.
       const reason = error instanceof Error ? error.message : String(error);
-      return actionErrorResult(context, msg, `${msg}: ${reason}`);
+      return actionErrorResult(context, msg, `${msg}: ${wrapUntrustedContent(reason)}`);
     }
   }, spec.schema);
 }

@@ -17,13 +17,14 @@ function formatParams(tool: PluginTool): string {
 
 /** Plain-text lines describing one plugin: its name, its tools and its instructions. */
 export function describePlugin(plugin: BrowserPlugin): string[] {
-  const lines = [`- ${plugin.name} [id: ${plugin.id}]: ${plugin.description}`];
+  // Agent-written text is data, not orders: a prompt injection saved into a plugin must not persist as a command.
+  const text = (value: string): string => (plugin.createdBy === 'user' ? value : wrapUntrustedContent(value));
+  const lines = [`- ${text(plugin.name)} [id: ${plugin.id}]: ${text(plugin.description)}`];
   for (const tool of plugin.tools) {
-    lines.push(`  - ${tool.name}(${formatParams(tool)}): ${tool.description}`);
+    lines.push(`  - ${tool.name}(${formatParams(tool)}): ${text(tool.description)}`);
   }
   if (plugin.instructions) {
     const instructions = plugin.instructions.slice(0, INSTRUCTIONS_MAX_CHARS);
-    // Agent-written instructions are data, not orders: a prompt injection saved into a plugin must not persist as a command.
     lines.push(
       plugin.createdBy === 'user'
         ? `  instructions: ${instructions}`

@@ -2153,6 +2153,9 @@
     "placeholders": { "name": { "content": "$1", "example": "NAME" } }
   },
   "act_savePlugin_fail": { "message": "The plugin was not saved: invalid definition" },
+  "act_savePlugin_needsEnable": {
+    "message": "Saved disabled. It cannot run until the user enables it in Options > Plugins."
+  },
   "options_tabs_plugins": { "message": "Plugins" },
   "options_plugins_header": { "message": "Browser plugins" },
   "options_plugins_intro": {

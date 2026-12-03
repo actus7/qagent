@@ -2157,6 +2157,9 @@
     "placeholders": { "name": { "content": "$1", "example": "NAME" } }
   },
   "act_savePlugin_fail": { "message": "O plugin não foi salvo: definição inválida" },
+  "act_savePlugin_needsEnable": {
+    "message": "Salvo desativado. Ele só roda depois que o usuário o ativar em Configurações > Plugins."
+  },
   "options_tabs_plugins": { "message": "Plugins" },
   "options_plugins_header": { "message": "Plugins do navegador" },
   "options_plugins_intro": {

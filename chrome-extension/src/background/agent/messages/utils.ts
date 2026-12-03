@@ -325,6 +325,15 @@ function neutralizeUntrustedTags(content: string): string {
 }
 
 /**
+ * One line of untrusted page text for a short field (a tab title or URL): filtered, tag-neutralized and capped.
+ * A field has no room for the full wrapper, so it is kept inline and cannot open or close a block.
+ */
+export function untrustedInlineText(rawText: string, maxChars: number): string {
+  const oneLine = neutralizeUntrustedTags(filterExternalContent(rawText)).replace(/\s+/g, ' ').trim();
+  return oneLine.length > maxChars ? `${oneLine.slice(0, maxChars)}...[truncated]` : oneLine;
+}
+
+/**
  * Wrap untrusted content (e.g., web page content) with security tags and warnings
  * @param rawContent - The untrusted content to wrap
  * @param filterFirst - Whether to sanitize the content before wrapping (default: true)
@@ -425,10 +434,15 @@ export function wrapAttachments(rawAttachmentsInner: string, filterFirst = true,
 }
 
 /**
- * The part of an action error the model sees: the last line of a plain error (stack noise sits above it), or the
- * whole error when it carries a wrapped untrusted block, whose last line is only the wrapper's closing notice.
+ * The part of an action error the model sees. A plain error keeps only its last line (stack noise sits above it).
+ * An error that is exactly one wrapped block is kept whole. Any other error that mentions the wrapper tags is wrapped
+ * again as a whole, so its text survives and the stray tags are neutralized instead of becoming a boundary.
  */
 export function actionErrorForPrompt(error: string): string {
   const text = error.trim();
-  return text.includes('<nano_untrusted_content>') ? text : (text.split('\n').pop() ?? '');
+  if (isSingleWrappedBlock(text)) return text;
+  if (text.includes(UNTRUSTED_CONTENT_TAG_START) || text.includes(UNTRUSTED_CONTENT_TAG_END)) {
+    return wrapUntrustedContent(text);
+  }
+  return text.split('\n').pop() ?? '';
 }

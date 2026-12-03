@@ -2143,6 +2143,9 @@
     "placeholders": { "name": { "content": "$1", "example": "NAME" } }
   },
   "act_savePlugin_fail": { "message": "外掛未儲存：定義無效" },
+  "act_savePlugin_needsEnable": {
+    "message": "已儲存為停用狀態。使用者需在選項 > 外掛中啟用後才會執行。"
+  },
   "options_tabs_plugins": { "message": "外掛" },
   "options_plugins_header": { "message": "瀏覽器外掛" },
   "options_plugins_intro": {
