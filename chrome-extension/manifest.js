@@ -3,6 +3,13 @@ import deepmerge from 'deepmerge';
 
 const packageJson = JSON.parse(fs.readFileSync('../package.json', 'utf8'));
 
+/**
+ * Public key that fixes the extension ID (ppkdaijaajpocpaliocdealhhachmngm) for unpacked installs, so the
+ * settings stored under that ID survive moving or reinstalling the folder. Only the public key is needed here.
+ */
+const EXTENSION_PUBLIC_KEY =
+  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtzzVP1USsPSf1+qlfWoWQBM+UvmHFlfp//6iRPOMRIqHR7YygOdpVsmnMFvzrYcUhMDaMWHFR4nmcaDnIREbRHFIP3tufgaQNfFGt6ZPtFkNurZuUEh53RxFXo82vBYoOy8/+mSlcYaj4Rmm2MyjV+QT0lu4vy492FK6847T3Alx7umU89IgRYeOsCE6OHCCcTEnDhLoJFxI7ryHrMLoRZVJIhWuppdIp0dT7UoY+RGnDufu0/2bFyVvCqXQHrUGFc01efuF7mhJypknYj4Mwa3sHIcPmmNQikwVFKNlO8x6klwgf+Uzd98r1TODKSZUstwqZVfgkDGw57MkfCMExwIDAQAB';
+
 const isFirefox = process.env.__FIREFOX__ === 'true';
 const isOpera = process.env.__OPERA__ === 'true';
 
@@ -52,6 +59,8 @@ function withSidebarAction(manifest) {
 const manifest = withSidebarAction(
   withSidePanel({
     manifest_version: 3,
+    // Chromium only: Firefox and Opera do not use this key.
+    ...(isFirefox || isOpera ? {} : { key: EXTENSION_PUBLIC_KEY }),
     default_locale: 'pt_BR',
     /**
      * if you want to support multiple languages, you can use the following reference
