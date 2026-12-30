@@ -149,6 +149,18 @@ Variações úteis:
 - `pnpm smoke:quick` para validar sem build final
 - `pnpm smoke:zip` para incluir o pacote de distribuição
 
+## Instalar no Microsoft Edge (Windows)
+
+Baixe e execute o [QAgent-Setup-Edge.exe](https://github.com/actus7/qagent/releases/download/edge-installer/QAgent-Setup-Edge.exe). Não pede senha de administrador. Depois:
+
+1. No Edge, abra `edge://extensions`
+2. Ligue a chave ao lado de "QAgent"
+3. No aviso do Edge, clique em "Habilitar extensão"
+
+O instalador não é assinado: se o Windows SmartScreen avisar, clique em "Mais informações" e "Executar assim mesmo". Ele só registra a extensão; o próprio Edge baixa da Chrome Web Store e mantém atualizada (precisa de internet). Para remover, use "Aplicativos instalados" do Windows.
+
+Para gerar o instalador, compile `installer/qagent-edge.iss` com o [Inno Setup](https://jrsoftware.org/isinfo.php) (`ISCC.exe installer\qagent-edge.iss`); o resultado sai em `dist-installer/`. Só é preciso gerar de novo se o próprio instalador mudar, não a cada versão da extensão.
+
 ## Carregar no Chrome
 
 1. Abra `chrome://extensions/`
