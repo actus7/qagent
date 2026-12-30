@@ -1,7 +1,7 @@
-import { createReadStream, createWriteStream, existsSync, mkdirSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
 import { join, posix, relative, resolve, sep } from 'node:path';
-import { AsyncZipDeflate, Zip } from 'fflate';
+import { AsyncZipDeflate, strToU8, Zip, ZipDeflate } from 'fflate';
 
 // Converts bytes to megabytes
 function toMB(bytes: number): number {
@@ -39,6 +39,15 @@ function streamFileToZip(
       onAbort();
       onError(error);
     });
+}
+
+// The key only fixes the ID of unpacked installs; the store refuses a key that is not the one of its own item.
+function addManifestWithoutKey(absPath: string, zip: Zip): void {
+  const manifest = JSON.parse(readFileSync(absPath, 'utf8')) as Record<string, unknown>;
+  delete manifest.key;
+  const data = new ZipDeflate('manifest.json', { level: 9 });
+  zip.add(data);
+  data.push(strToU8(JSON.stringify(manifest, null, 2)), true);
 }
 
 // Zips the bundle
@@ -96,6 +105,10 @@ export const zipBundle = async ({
       const relPosixPath = posix.relative(distDirectory, absPosixPath);
 
       console.log(`Adding file: ${relPosixPath}`);
+      if (relPosixPath === 'manifest.json') {
+        addManifestWithoutKey(absPath, zip);
+        continue;
+      }
       streamFileToZip(
         absPath,
         relPosixPath,
