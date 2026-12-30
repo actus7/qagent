@@ -90,22 +90,46 @@ npm install -g ./packages/bridge             # instala o comando `qagent` (ou: n
 
 **Pareamento e início**
 
-1. `qagent pair` cria (ou mostra) o token compartilhado e imprime os passos. `qagent pair --rotate` troca o token; daemons e extensões precisam ser atualizados depois.
-2. Em **Opções da extensão > Controle por clientes MCP**, ative a ponte e cole o token.
-3. Não é preciso iniciar nada à mão: o primeiro `qagent mcp` (aberto pelo Claude Code ou Codex) inicia o daemon em segundo plano, e todas as sessões passam a usar esse mesmo daemon. Ele continua no ar quando as sessões fecham e com o painel da extensão fechado, e volta sozinho se cair. O log fica em `~/.qagent/daemon.log`. `qagent start` ainda roda o daemon em primeiro plano, para depuração; `qagent status` mostra o estado; `qagent stop` encerra.
+O caminho mais curto: em **Configurações > Integrações > Controle por clientes MCP**, clique em **Copiar instruções** e cole o texto no chat do Claude Code ou do Codex. O botão ativa a ponte e cria um token se não houver; o agente instala o comando, salva o token e registra o servidor MCP.
+
+À mão:
+
+1. `qagent pair` cria (ou mostra) o token compartilhado e imprime os passos.
+2. Na mesma tela da extensão, cole o token e ative a ponte.
+3. Registre o servidor MCP (abaixo) e reinicie a sessão do cliente. O primeiro `qagent mcp` inicia o daemon em segundo plano, e todas as sessões passam a usar esse mesmo daemon. Ele continua no ar quando as sessões fecham e com o painel da extensão fechado; se cair, volta na próxima chamada. O log fica em `~/.qagent/daemon.log`.
+
+Para trocar o token, rode `qagent stop` **antes** de `qagent pair --rotate`: um daemon em execução mantém o token antigo e recusa o novo. Depois cole o token novo na extensão e reinicie os clientes MCP abertos.
+
+A tela mostra o status da ponte e o que fazer: desligada, nenhum daemon na porta, token diferente ou conectada. No terminal, `qagent status` mostra o estado do daemon e `qagent stop` o encerra. Quando não conseguem, os dois dizem o motivo:
+
+| Mensagem | O que fazer |
+|---|---|
+| `not running` | Abra um cliente MCP com o `qagent` registrado, ou rode `qagent start` (primeiro plano, útil para depuração). |
+| `running but did not answer in time` | O computador pode estar sobrecarregado. Tente de novo em um minuto; se continuar, encerre o processo que escuta na porta indicada. |
+| `running with another token` | O token mudou depois que o daemon iniciou. Encerre o processo que escuta na porta indicada, rode `qagent start` e reinicie os clientes MCP. |
 
 **Registro nos clientes MCP**
 
 ```bash
 claude mcp add qagent -- qagent mcp
+claude mcp add qagent -- cmd /c qagent mcp   # Claude Code no Windows, pelo PowerShell ou cmd
 codex mcp add qagent -- qagent mcp
 ```
 
-O servidor MCP usa o daemon em execução. Sem daemon, ele inicia a ponte no próprio processo. Além de `qagent_run_task`, `qagent_list_tabs`, `qagent_get_status` e `qagent_cancel_task`, cada ação do navegador vira uma ferramenta: `page_info`, `page_click`, `page_fill` etc. Todas aceitam `tabId` opcional.
+O daemon lê a porta da extensão só do ambiente de quem o inicia. Se ela não for a `9224`, inclua-a no registro: `claude mcp add qagent -e QAGENT_MCP_PORT=9333 -- qagent mcp` ou `codex mcp add qagent --env QAGENT_MCP_PORT=9333 -- qagent mcp`.
+
+**Ferramentas para o cliente MCP**
+
+- `page_*`: uma ação do navegador por ferramenta (`page_open`, `page_snapshot`, `page_click`, `page_fill` etc.). Sinônimos e ações sem uso fora do agente interno não entram na lista. A primeira linha da resposta diz `OK` ou `FAILED` e em qual aba a ação ocorreu. Sem `tabId`, a chamada vai para a aba da última chamada da sessão; na primeira, para a aba ativa. Uma ação que troca de página já devolve um resumo da página nova. Os índices `@e12` valem para o último `page_snapshot` da aba. Senhas digitadas e formatos conhecidos de tokens e chaves voltam mascarados; um valor solto, lido por script, pode não ser reconhecido.
+- `qagent_run_task`: executa uma tarefa inteira com o agente da extensão. Se ela passar de cerca de 50 segundos, a resposta é `status: "running"` e a tarefa continua: não a inicie de novo.
+- `qagent_get_status`: diz se a extensão está conectada e ocupada, a tarefa atual (`currentTask`) e a última com a resposta (`lastTask`). Com `wait: true`, espera até cerca de 50 segundos pelo fim da tarefa; repita enquanto ela estiver em andamento. Quando falta algo, `next` diz o que fazer.
+- `qagent_list_tabs` e `qagent_cancel_task`: listam as abas e cancelam a tarefa em andamento.
+
+Se a conexão cair no meio de uma ação, a ponte não a repete: a resposta avisa que ela pode ter sido executada, para o cliente conferir com `page_snapshot` antes de tentar de novo.
 
 **Agente CLI como provedor**
 
-Em **Opções > Agente CLI**, escolha Claude Code ou Codex. A partir daí as tarefas do modo *act* do painel são executadas pela CLI no daemon, e os passos aparecem no painel como passos normais do agente. A CLI dirige o navegador pelo servidor MCP `qagent`. Ela roda sem pedidos de aprovação, porque o produto não tem essas travas. O executável é encontrado no PATH; `QAGENT_CLAUDE_BIN` e `QAGENT_CODEX_BIN` apontam para outro caminho. Os modos *chat* e *plan* continuam com o agente interno.
+Em **Configurações > Integrações > Agente CLI**, escolha Claude Code ou Codex. A partir daí as tarefas do modo *act* do painel são executadas pela CLI no daemon, e os passos aparecem no painel como passos normais do agente. A CLI dirige o navegador pelo servidor MCP `qagent`. Ela roda sem pedidos de aprovação, porque o produto não tem essas travas. O executável é encontrado no PATH; `QAGENT_CLAUDE_BIN` e `QAGENT_CODEX_BIN` apontam para outro caminho. Os modos *chat* e *plan* continuam com o agente interno.
 
 **Ferramentas de host para o agente interno**
 
@@ -149,17 +173,17 @@ Variações úteis:
 - `pnpm smoke:quick` para validar sem build final
 - `pnpm smoke:zip` para incluir o pacote de distribuição
 
-## Instalar no Microsoft Edge (Windows)
+## Instalar no Chrome e no Edge (Windows)
 
-Baixe e execute o [QAgent-Setup-Edge.exe](https://github.com/actus7/qagent/releases/download/edge-installer/QAgent-Setup-Edge.exe). Não pede senha de administrador. Depois:
+Baixe e execute o [QAgent-Setup.exe](https://github.com/actus7/qagent/releases/download/edge-installer/QAgent-Setup.exe) e marque os navegadores que quiser. Não pede senha de administrador. Depois, em cada navegador escolhido:
 
-1. No Edge, abra `edge://extensions`
+1. Abra `chrome://extensions` (no Edge, `edge://extensions`)
 2. Ligue a chave ao lado de "QAgent"
-3. No aviso do Edge, clique em "Habilitar extensão"
+3. Confirme o aviso do navegador
 
-O instalador não é assinado: se o Windows SmartScreen avisar, clique em "Mais informações" e "Executar assim mesmo". Ele só registra a extensão; o próprio Edge baixa da Chrome Web Store e mantém atualizada (precisa de internet). Para remover, use "Aplicativos instalados" do Windows.
+O instalador não é assinado: se o Windows SmartScreen avisar, clique em "Mais informações" e "Executar assim mesmo". Ele só registra a extensão; o próprio navegador baixa da Chrome Web Store e mantém atualizada (precisa de internet). Para remover, use "Aplicativos instalados" do Windows.
 
-Para gerar o instalador, compile `installer/qagent-edge.iss` com o [Inno Setup](https://jrsoftware.org/isinfo.php) (`ISCC.exe installer\qagent-edge.iss`); o resultado sai em `dist-installer/`. Só é preciso gerar de novo se o próprio instalador mudar, não a cada versão da extensão.
+Para gerar o instalador, compile `installer/qagent.iss` com o [Inno Setup](https://jrsoftware.org/isinfo.php) (`ISCC.exe installer\qagent.iss`); o resultado sai em `dist-installer/`. Só é preciso gerar de novo se o próprio instalador mudar, não a cada versão da extensão.
 
 ## Carregar no Chrome
 

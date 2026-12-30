@@ -108,7 +108,6 @@ const manifest = withSidebarAction(
       {
         // http(s) only: the agent, monitors and the workflow recorder never run on file:, ftp: or extension pages
         matches: ['http://*/*', 'https://*/*'],
-        all_frames: true,
         js: ['content/index.iife.js'],
       },
     ],

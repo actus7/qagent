@@ -1,6 +1,7 @@
 import 'webextension-polyfill';
 import { type BrowserContextConfig, type BrowserState, DEFAULT_BROWSER_CONTEXT_CONFIG, type TabInfo } from './views';
 import Page, { build_initial_state } from './page';
+import { waitForTabReady } from './tab-ready';
 import { createLogger } from '@src/background/log';
 import { analytics } from '../services/analytics';
 import type { BrowserContextLike, BrowserEngineName, BrowserPageLike } from './types';
@@ -223,44 +224,10 @@ export default class BrowserContext implements BrowserContextLike {
     const cleanups: Array<() => void> = [];
 
     if (waitForUpdate) {
-      const updatePromise = new Promise<void>(resolve => {
-        let hasUrl = false;
-        let hasTitle = false;
-        let isComplete = false;
-
-        const onUpdatedHandler = (updatedTabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => {
-          if (updatedTabId !== tabId) return;
-
-          if (changeInfo.url) hasUrl = true;
-          if (changeInfo.title) hasTitle = true;
-          if (changeInfo.status === 'complete') isComplete = true;
-
-          // Resolve when we have all the information we need
-          if (hasUrl && hasTitle && isComplete) {
-            chrome.tabs.onUpdated.removeListener(onUpdatedHandler);
-            resolve();
-          }
-        };
-        chrome.tabs.onUpdated.addListener(onUpdatedHandler);
-        cleanups.push(() => chrome.tabs.onUpdated.removeListener(onUpdatedHandler));
-
-        // Check current state
-        chrome.tabs
-          .get(tabId)
-          .then(tab => {
-            if (tab.url) hasUrl = true;
-            if (tab.title) hasTitle = true;
-            if (tab.status === 'complete') isComplete = true;
-
-            if (hasUrl && hasTitle && isComplete) {
-              chrome.tabs.onUpdated.removeListener(onUpdatedHandler);
-              resolve();
-            }
-          })
-          // A tab that vanished is handled by the timeout instead of an unhandled rejection
-          .catch(error => logger.warning('Could not read tab state', tabId, error));
-      });
-      promises.push(updatePromise);
+      promises.push(
+        // A tab that vanished is handled by the caller's next read of it
+        waitForTabReady(tabId, timeoutMs).catch(error => logger.warning('Could not read tab state', tabId, error)),
+      );
     }
 
     if (waitForActivation) {
@@ -417,12 +384,12 @@ export default class BrowserContext implements BrowserContextLike {
     return browserState;
   }
 
-  public async getState(useVision = false, cacheClickableElementsHashes = false): Promise<BrowserState> {
+  public async getState(useVision = false, cacheClickableElementsHashes = false, settle = true): Promise<BrowserState> {
     const currentPage = await this.getCurrentPage();
 
     // Independent reads: the page snapshot and the tab list
     const [pageState, tabInfos] = await Promise.all([
-      currentPage ? currentPage.getState(useVision, cacheClickableElementsHashes) : build_initial_state(),
+      currentPage ? currentPage.getState(useVision, cacheClickableElementsHashes, settle) : build_initial_state(),
       this.getTabInfos(),
     ]);
     const browserState: BrowserState = {

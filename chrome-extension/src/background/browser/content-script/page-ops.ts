@@ -162,6 +162,7 @@ export function readTextInPage(locator: PageLocator | null): TextOutcome {
       ? document.querySelector(locator.css)
       : document.evaluate(locator.xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
   if (!(el instanceof Element)) return { ok: false, error: 'element not found in the page' };
+  if (el instanceof HTMLInputElement && el.type === 'password') return { ok: true, text: el.value && '••••••••' };
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return { ok: true, text: el.value };
   const text = (el as HTMLElement).innerText || el.textContent || '';
   return { ok: true, text: text.trim() };

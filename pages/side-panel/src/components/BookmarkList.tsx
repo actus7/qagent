@@ -120,15 +120,7 @@ const BookmarkList: React.FC<BookmarkListProps> = ({
               </div>
             ) : (
               <div className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => onBookmarkSelect(bookmark.content)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      onBookmarkSelect(bookmark.content);
-                    }
-                  }}
-                  className="w-full text-left">
+                <button type="button" onClick={() => onBookmarkSelect(bookmark.content)} className="w-full text-left">
                   <div className="truncate pr-10 text-sm font-medium text-foreground">{bookmark.title}</div>
                 </button>
               </div>
@@ -144,7 +136,7 @@ const BookmarkList: React.FC<BookmarkListProps> = ({
                     e.stopPropagation();
                     handleEditClick(bookmark);
                   }}
-                  className="absolute top-1/2 right-7 z-10 size-7 -translate-y-1/2 text-primary opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                  className="absolute top-1/2 right-7 z-10 size-7 -translate-y-1/2 text-primary opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                   aria-label={t('chat_bookmarks_edit')}
                   type="button">
                   <FaPen size={14} />
@@ -156,11 +148,11 @@ const BookmarkList: React.FC<BookmarkListProps> = ({
                   size="icon"
                   onClick={e => {
                     e.stopPropagation();
-                    if (onBookmarkDelete) {
-                      onBookmarkDelete(bookmark.id);
+                    if (window.confirm(t('chat_bookmarks_deleteConfirm', [bookmark.title]))) {
+                      onBookmarkDelete?.(bookmark.id);
                     }
                   }}
-                  className="absolute top-1/2 right-2 z-10 size-7 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100 hover:text-destructive"
+                  className="absolute top-1/2 right-2 z-10 size-7 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-destructive [@media(hover:none)]:opacity-100"
                   aria-label={t('chat_bookmarks_delete')}
                   type="button">
                   <FaTrash size={14} />

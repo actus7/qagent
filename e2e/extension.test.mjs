@@ -5,7 +5,9 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { chromium } from 'playwright-core';
+import { createQaAgentToolHost, QAgentMcpBridge } from '../packages/bridge/dist/lib/index.js';
 
 const extensionDir = path.resolve(import.meta.dirname, '..', 'dist');
 const TARGET_PAGE = `<!doctype html><title>QA target</title><h1 id="status">idle</h1>
@@ -76,6 +78,33 @@ const SITE_TOOLS_PAGE = `<!doctype html><title>Site tools page</title><h1>Items<
 // The watched text changes once, 1.5 s after load, which a monitor must report.
 const MONITOR_PAGE = `<!doctype html><title>Monitor page</title><div id="feed">v1</div>
 <script>setTimeout(() => (document.getElementById('feed').textContent = 'v2'), 1500);</script>`;
+
+// insertAbove() moves every index by one; replaceFirst() puts another button where the first one was.
+const SHIFT_PAGE = `<!doctype html><title>Shift target</title><h1 id="status">idle</h1><div id="top"></div>
+<div id="list"><button>Edit plan</button><button>Cancel plan</button></div>
+<script>
+  document.addEventListener('click', e => (document.getElementById('status').textContent = e.target.textContent));
+  const button = text => Object.assign(document.createElement('button'), { textContent: text });
+  window.insertAbove = () => document.getElementById('top').append(button('Accept cookies'));
+  window.replaceFirst = () => document.querySelector('#list button').replaceWith(button('Delete account'));
+</script>`;
+const LINK_PAGE = `<!doctype html><title>Link target</title><a href="/ui" target="_blank">Open the form</a>`;
+
+// Three rows per page with the same button in each; "Next page" replaces the rows without changing the address.
+const LIST_PAGE = `<!doctype html><title>List target</title><h1 id="status">idle</h1>
+<button id="next">Next page</button><table><tbody id="rows"></tbody></table>
+<input id="password" type="password" aria-label="Password">
+<script>
+  const show = names => (document.getElementById('rows').innerHTML = names
+    .map(name => '<tr><td>' + name + '</td><td><button data-row>Delete</button></td></tr>').join(''));
+  show(['Ana', 'Bob', 'Caio']);
+  document.getElementById('next').onclick = () => show(['Dora', 'Eva', 'Fabio']);
+  document.getElementById('rows').onclick = event => {
+    if (event.target.matches('button')) {
+      document.getElementById('status').textContent = 'deleted ' + event.target.closest('tr').cells[0].textContent;
+    }
+  };
+</script>`;
 
 // Index of the "Go" button in the snapshot the navigator receives.
 const goButtonIndex = prompt => Number(prompt.match(/\[(\d+)\](?:\[ref=e\d+\])?<button[^>]*>Go \/>/)?.[1]);
@@ -204,7 +233,7 @@ async function configureFakeLlm(panel, llmBaseUrl) {
 }
 
 describe('extension e2e', { timeout: 300_000 }, () => {
-  const state = { navigatorSteps: 0, delayMs: 0, script: null, navigatorPrompts: [], imageRequests: 0 };
+  const state = { navigatorSteps: 0, delayMs: 0, script: null, navigatorPrompts: [], imageRequests: 0, streams: 0 };
   const pageErrors = [];
   let server;
   let baseUrl;
@@ -242,6 +271,9 @@ describe('extension e2e', { timeout: 300_000 }, () => {
           return res.end('not found');
         }
         res.writeHead(200, { 'content-type': 'text/html' });
+        if (req.url.startsWith('/shift')) return res.end(SHIFT_PAGE);
+        if (req.url.startsWith('/list')) return res.end(LIST_PAGE);
+        if (req.url.startsWith('/new-tab-link')) return res.end(LINK_PAGE);
         if (req.url.startsWith('/telemetry')) return res.end(TELEMETRY_PAGE);
         if (req.url.startsWith('/pointer')) return res.end(POINTER_PAGE);
         if (req.url.startsWith('/ui')) return res.end(UI_PAGE);
@@ -260,7 +292,10 @@ describe('extension e2e', { timeout: 300_000 }, () => {
         // Image parts reach the model as image_url content; record them for the attachment tests
         if (raw.includes('"type":"image_url"')) state.imageRequests += 1;
         const reply = () => {
-          if (body.stream) return replyStream(res, body);
+          if (body.stream) {
+            state.streams += 1;
+            return replyStream(res, body);
+          }
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify(fakeCompletion(body, state)));
         };
@@ -1187,5 +1222,304 @@ describe('extension e2e', { timeout: 300_000 }, () => {
     assert.ok(report.checked >= 4, `too few elements were checked: ${report.checked}`);
     assert.deepEqual(report.mismatches, []);
     assert.deepEqual(pageErrors, []);
+  });
+
+  // Opens the panel UI with `target` as its page: in a tab of its own, the panel itself would be the active tab.
+  async function openPanelOn(target) {
+    const page = await context.newPage();
+    page.on('pageerror', error => pageErrors.push(`side panel: ${error.message}`));
+    await page.addInitScript(url => {
+      const query = chrome.tabs.query.bind(chrome.tabs);
+      chrome.tabs.query = async () =>
+        (await query({})).filter(tab => tab.url === url).map(tab => ({ ...tab, active: true }));
+    }, target.url());
+    await page.goto(`chrome-extension://${extensionId}/side-panel/index.html`);
+    await configureFakeLlm(page, baseUrl);
+    await page.reload();
+    await page.locator('.assistant-tab-chip').waitFor();
+    return page;
+  }
+
+  it('stops while the message is still being classified and keeps the next draft', async () => {
+    const target = await context.newPage();
+    await target.goto(`${baseUrl}/page?stop`);
+    const panel = await openPanelOn(target);
+    const composer = panel.locator('textarea').first();
+    const streams = state.streams;
+    state.delayMs = 2500;
+
+    await composer.fill('qual o assunto geral desta pagina aqui');
+    await composer.press('Enter');
+    // The composer is free at once: the next message is typed without a click
+    await panel.locator('.assistant-task-status').waitFor();
+    assert.equal(await composer.inputValue(), '');
+    await panel.keyboard.type('proxima');
+    await panel.getByRole('button', { name: 'Parar' }).click();
+    await panel.locator('.assistant-message-notice', { hasText: 'Tarefa interrompida.' }).waitFor();
+    await new Promise(resolve => setTimeout(resolve, 3500));
+    state.delayMs = 0;
+
+    assert.equal(state.streams, streams, 'the stopped message was still answered');
+    assert.equal(await panel.locator('.assistant-task-status').count(), 0, 'the status bar stayed after Stop');
+    assert.equal(await panel.locator('.assistant-message-user').count(), 1, 'the draft was sent by the Stop click');
+    assert.equal(await composer.inputValue(), 'proxima');
+    assert.deepEqual(pageErrors, []);
+    await panel.close();
+  });
+
+  it('sends what is typed in the composer as the answer to a question of the agent', async () => {
+    state.navigatorSteps = 0;
+    state.script = [
+      { ask_user: { intent: 'need an order', question: 'Qual pedido devo abrir?', options: [] } },
+      { done: { text: 'done', success: true } },
+    ];
+    const target = await context.newPage();
+    await target.goto(`${baseUrl}/page?question`);
+    const panel = await openPanelOn(target);
+    const composer = panel.locator('textarea').first();
+
+    await composer.fill('Clique no botao Go');
+    await composer.press('Enter');
+    await panel.getByText('Qual pedido devo abrir?').first().waitFor();
+    assert.match(await panel.locator('.assistant-task-status small').textContent(), /^Passo \d+$/);
+    await panel.keyboard.type('Pedido 102');
+    await panel.keyboard.press('Enter');
+    await panel.locator('.assistant-message-user', { hasText: 'Pedido 102' }).waitFor();
+    await panel.locator('.assistant-task-status').waitFor({ state: 'detached' });
+    state.script = null;
+
+    assert.equal(await composer.inputValue(), '');
+    assert.deepEqual(pageErrors, []);
+    await panel.close();
+  });
+
+  it('keeps the focus in the composer after an answer', async () => {
+    const target = await context.newPage();
+    await target.goto(`${baseUrl}/page?focus`);
+    const panel = await openPanelOn(target);
+    const composer = panel.locator('textarea').first();
+
+    await composer.fill('qual o assunto geral desta pagina aqui');
+    await composer.press('Enter');
+    await panel.locator('.assistant-message-answer').waitFor();
+    await panel.locator('.assistant-task-status').waitFor({ state: 'detached' });
+    await panel.keyboard.type('segunda pergunta');
+
+    assert.equal(await composer.inputValue(), 'segunda pergunta');
+    assert.deepEqual(pageErrors, []);
+    await panel.close();
+  });
+
+  it('refuses a message while another task runs, unlocks the composer and leaves that task alone', async () => {
+    state.navigatorSteps = 0;
+    state.script = null;
+    const target = await context.newPage();
+    await target.goto(`${baseUrl}/page?busy`);
+    const owner = await openExtensionPage('side-panel/index.html');
+    const panel = await openPanelOn(target);
+    const tabId = await owner.evaluate(async url => (await chrome.tabs.query({ url }))[0]?.id, `${baseUrl}/page?busy`);
+    assert.ok(tabId, 'target tab not found');
+
+    state.delayMs = 3000;
+    const running = runTask(owner, tabId, 'Click the Go button, then confirm it', 'e2e-busy-task');
+    // The overlay appears once the task owns the page
+    await target.locator('#qagent-overlay-host').waitFor({ state: 'attached' });
+    const composer = panel.locator('textarea').first();
+    await composer.fill('Clique no botao Go');
+    await composer.press('Enter');
+    await panel.locator('.assistant-message-notice', { hasText: 'Aguarde a tarefa atual terminar' }).waitFor();
+    await panel.locator('.assistant-task-status').waitFor({ state: 'detached' });
+    assert.ok(await composer.isEnabled(), 'the composer stayed locked after the refusal');
+    // Closing the refused panel must not cancel the task of the other one
+    await panel.close();
+
+    const seen = await running;
+    state.delayMs = 0;
+    assert.ok(seen.includes('system:task.ok'), `the running task did not finish ok: ${seen.join(', ')}`);
+    assert.equal(await target.locator('#status').textContent(), 'clicked');
+    assert.deepEqual(pageErrors, []);
+  });
+
+  it('draws the overlay in the top frame only', async () => {
+    state.navigatorSteps = 0;
+    state.script = [{ done: { text: 'done', success: true } }];
+    const target = await context.newPage();
+    await target.goto(`${baseUrl}/frame-host?overlay`);
+    const panel = await openExtensionPage('side-panel/index.html');
+    const tabId = await panel.evaluate(
+      async url => (await chrome.tabs.query({ url }))[0]?.id,
+      `${baseUrl}/frame-host?overlay`,
+    );
+    assert.ok(tabId, 'frame host tab not found');
+
+    state.delayMs = 1500;
+    const running = runTask(panel, tabId, 'Look at the page', 'e2e-overlay-task');
+    await target.locator('#qagent-overlay-host').waitFor({ state: 'attached' });
+    const children = target.frames().filter(frame => frame !== target.mainFrame());
+    const drawn = await Promise.all(children.map(frame => frame.locator('#qagent-overlay-host').count()));
+    const seen = await running;
+    state.delayMs = 0;
+    state.script = null;
+
+    assert.deepEqual(drawn, [0], 'the overlay was drawn inside the iframe');
+    assert.ok(seen.includes('system:task.ok'), `task did not finish ok: ${seen.join(', ')}`);
+    assert.deepEqual(pageErrors, []);
+  });
+
+  // The extension side of `qagent mcp`: the same tools and WebSocket, on a free port and without the daemon process.
+  describe('over MCP', () => {
+    let bridge;
+    let tools;
+
+    before(async () => {
+      const token = randomBytes(32).toString('hex');
+      bridge = new QAgentMcpBridge({ token, port: 0 });
+      await bridge.start();
+      tools = createQaAgentToolHost(bridge);
+      const options = await openExtensionPage('options/index.html');
+      await options.evaluate(settings => chrome.storage.local.set({ 'mcp-bridge-settings': settings }), {
+        enabled: true,
+        host: '127.0.0.1',
+        port: Number(new URL(bridge.getAddress()).port),
+        token,
+        cliAgent: 'off',
+      });
+      const deadline = Date.now() + 30_000;
+      while (!bridge.isExtensionConnected() && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      await options.close();
+      assert.ok(bridge.isExtensionConnected(), 'the extension did not connect to the bridge');
+    });
+
+    after(() => bridge?.stop());
+
+    async function call(name, args = {}) {
+      const { content, isError } = await tools.callTool(name, args);
+      return { text: content[0].text, isError: isError === true };
+    }
+
+    async function tabIdOf(url) {
+      const { tabs } = JSON.parse((await call('qagent_list_tabs')).text);
+      const id = tabs.find(tab => tab.url === url)?.id;
+      assert.ok(id, `no tab on ${url}`);
+      return id;
+    }
+
+    it('follows a moved element and refuses an index that is stale', async () => {
+      const target = await context.newPage();
+      await target.goto(`${baseUrl}/shift`);
+      const tabId = await tabIdOf(target.url());
+      const status = target.locator('#status');
+
+      const snapshot = await call('page_snapshot', { tabId });
+      assert.match(snapshot.text, /\[0\][^\n]*Edit plan/);
+      await target.evaluate(() => window.insertAbove());
+      const moved = await call('page_click', { selector: '@e0' });
+      assert.equal(moved.isError, false, moved.text);
+      assert.equal(await status.textContent(), 'Edit plan', 'the click landed on another element');
+
+      await call('page_snapshot');
+      await target.evaluate(() => {
+        document.getElementById('status').textContent = 'idle';
+        window.replaceFirst();
+      });
+      // @e0 is the inserted button now, so the replaced one is @e1
+      const stale = await call('page_click', { selector: '@e1' });
+      assert.equal(stale.isError, true, stale.text);
+      assert.match(stale.text, /page_snapshot/);
+      assert.equal((await call('page_click', { selector: '@e99' })).isError, true);
+      assert.equal(await status.textContent(), 'idle', 'a refused click still reached the page');
+    });
+
+    it('refuses the button of a row that left the list, and does not repeat a typed password', async () => {
+      const target = await context.newPage();
+      await target.goto(`${baseUrl}/list`);
+      const tabId = await tabIdOf(target.url());
+      const status = target.locator('#status');
+      const snapshot = await call('page_snapshot', { tabId });
+      const index = snapshot.text.match(/\[(\d+)\]<button[^\n]*>Delete/)?.[1];
+      assert.ok(index, snapshot.text);
+
+      await call('page_click', { target: { text: 'Next page' } });
+      const stale = await call('page_click', { selector: `@e${index}` });
+      assert.equal(stale.isError, true, stale.text);
+      assert.equal(await status.textContent(), 'idle', 'the click deleted a row the client never saw');
+
+      await call('page_snapshot');
+      const fresh = await call('page_click', { selector: `@e${index}` });
+      assert.equal(fresh.isError, false, fresh.text);
+      assert.equal(await status.textContent(), 'deleted Dora');
+
+      for (const locator of [{ selector: '#password' }, { target: { text: 'Password' } }]) {
+        const typed = await call('page_fill', { ...locator, text: 'hunter2' });
+        assert.equal(typed.isError, false, typed.text);
+        assert.doesNotMatch(typed.text, /hunter2/);
+      }
+      assert.equal(await target.locator('#password').inputValue(), 'hunter2');
+    });
+
+    it('keeps the refs of two sessions on one tab apart and drops a cancelled queued click', async () => {
+      const other = createQaAgentToolHost(bridge);
+      const target = await context.newPage();
+      await target.goto(`${baseUrl}/shift-sessions`);
+      const tabId = await tabIdOf(target.url());
+      const status = target.locator('#status');
+
+      await call('page_snapshot', { tabId });
+      await target.evaluate(() => window.insertAbove());
+      await other.callTool('page_snapshot', { tabId });
+      await call('page_click', { selector: '@e0' });
+      assert.equal(await status.textContent(), 'Edit plan', 'the ref meant what the other session read');
+
+      const waiting = other.callTool('page_wait_for_element', { target: { text: 'Never' }, timeout_ms: 1500, tabId });
+      const controller = new AbortController();
+      const click = tools.callTool('page_click', { target: { text: 'Cancel plan' }, tabId }, controller.signal);
+      setTimeout(() => controller.abort(), 500);
+      await Promise.all([waiting, click]);
+      assert.equal(await status.textContent(), 'Edit plan', 'the cancelled click still ran');
+    });
+
+    it('reports a click that opens a new tab as done and continues in that tab', async () => {
+      const target = await context.newPage();
+      await target.goto(`${baseUrl}/new-tab-link`);
+      const tabId = await tabIdOf(target.url());
+      const opened = context.waitForEvent('page');
+
+      const click = await call('page_click', { target: { text: 'Open the form' }, tabId });
+      const form = await opened;
+
+      assert.equal(click.isError, false, click.text);
+      assert.match(click.text.split('\n')[0], /^OK, tab \d+: .*\/ui\)$/);
+      const fill = await call('page_fill', { target: { role: 'textbox', text: 'Name' }, text: 'Ada' });
+      assert.equal(fill.isError, false, fill.text);
+      assert.equal(await form.locator('#echo').textContent(), 'Ada');
+    });
+
+    it('keeps parallel calls on two tabs apart', async () => {
+      const [first, second] = [await context.newPage(), await context.newPage()];
+      await first.goto(`${baseUrl}/page-first`);
+      await second.goto(`${baseUrl}/pointer-second`);
+      const ids = [await tabIdOf(first.url()), await tabIdOf(second.url())];
+
+      for (let round = 0; round < 3; round += 1) {
+        const [a, b] = await Promise.all(ids.map(tabId => call('page_get_text', { tabId })));
+        assert.match(a.text, /QA target/, a.text);
+        assert.doesNotMatch(a.text, /Pointer target/);
+        assert.match(b.text, /Pointer target/, b.text);
+        assert.doesNotMatch(b.text, /QA target/);
+      }
+      const clicks = await Promise.all([
+        call('page_click', { target: { text: 'Go' }, tabId: ids[0] }),
+        call('page_click', { selector: '#pad', tabId: ids[1] }),
+      ]);
+      assert.deepEqual(
+        clicks.map(click => click.isError),
+        [false, false],
+        clicks.map(click => click.text).join(),
+      );
+      assert.equal(await first.locator('#status').textContent(), 'clicked');
+      assert.match(await second.locator('#status').textContent(), /^clicked:/);
+    });
   });
 });

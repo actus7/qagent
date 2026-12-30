@@ -21,6 +21,28 @@ describe('list_actions catalog', () => {
     }
   });
 
+  it('offers one name per action, and keeps the two scrolls that nothing else replaces', () => {
+    for (const synonym of [
+      'go_to_url',
+      'go_back',
+      'click_element',
+      'input_text',
+      'send_keys',
+      'get_url',
+      'next_page',
+    ]) {
+      expect(names).not.toContain(synonym);
+    }
+    expect(names).toEqual(expect.arrayContaining(['open', 'back', 'scroll_to_percent', 'scroll_to_text']));
+  });
+
+  it('does not repeat the tool name and the purpose of intent in every schema', () => {
+    const click = actions.find(action => action.name === 'click')?.inputSchema;
+    expect(click).not.toHaveProperty('title');
+    expect(click?.properties).toMatchObject({ intent: { type: 'string' }, selector: { type: 'string' } });
+    expect(JSON.stringify(actions)).not.toContain('purpose of this action');
+  });
+
   it('leaves out task control and host tools', () => {
     for (const hidden of ['done', 'ask_user', 'todo_write', 'shell_exec', 'fs_write']) {
       expect(names).not.toContain(hidden);

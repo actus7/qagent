@@ -103,7 +103,7 @@ Every task goes through `task/taskRunner.ts` (`runAssistantTask`), one at a time
 - **MCP bridge** (`origin: 'mcp'`): `qagent mcp` (stdio, `packages/bridge`) talks to the extension over a WebSocket on
   127.0.0.1:9224 with an HMAC handshake. `qagent_run_task` runs a natural-language task with the extension's own
   agent; `page_*` tools run single actions directly (the MCP client is the brain). Without a daemon, `qagent mcp`
-  hosts the bridge itself and keeps looking for a daemon on later requests.
+  starts the shared one in the background.
 - **Schedules** (`origin: 'schedule'`): alarms in `services/scheduling`.
 
 Non-panel runs are unattended: `ask_user` and `request_user_takeover` fail fast instead of waiting. `isBrowserBusy()`

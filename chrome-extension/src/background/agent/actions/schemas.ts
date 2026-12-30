@@ -86,7 +86,7 @@ const targetField = z
 
 export const clickActionSchema = {
   name: 'click',
-  description: 'Click element by selector or readable target',
+  description: 'Click an element: selector "@e12" from the snapshot, or a readable target {text, role}',
   schema: z.object({
     intent: z.string().default('').describe('purpose of this action'),
     selector: selectorField.optional(),
@@ -96,7 +96,7 @@ export const clickActionSchema = {
 
 export const fillActionSchema = {
   name: 'fill',
-  description: 'Clear and fill text in an input element',
+  description: 'Replace the text of an input: selector "@e12" from the snapshot, or a target, plus text',
   schema: z.object({
     intent: z.string().default('').describe('purpose of this action'),
     selector: selectorField.optional(),
@@ -146,9 +146,17 @@ export const scrollIntoViewActionSchema = {
 
 export const snapshotActionSchema = {
   name: 'snapshot',
-  description: 'Get current interactive elements snapshot with refs',
+  description:
+    'List the interactive elements on the screen as [12]<button>text; line [12] is selector "@e12". The refs belong to the latest snapshot',
   schema: z.object({
     intent: z.string().default('').describe('purpose of this action'),
+    start_index: z
+      .number()
+      .int()
+      .nonnegative()
+      .nullable()
+      .optional()
+      .describe('continue a long snapshot from this element index'),
   }),
 } satisfies ActionSchema;
 
@@ -450,7 +458,8 @@ export const selectDropdownOptionActionSchema = {
 
 export const waitActionSchema = {
   name: 'wait',
-  description: 'Wait for x seconds default 3, do NOT use this action unless user asks to wait explicitly',
+  description:
+    'Wait a fixed number of seconds, default 3. Use it only when asked to wait or when there is no element to wait for: prefer wait_for_element',
   schema: z.object({
     intent: z.string().default('').describe('purpose of this action'),
     seconds: z.number().int().default(3).describe('amount of seconds'),

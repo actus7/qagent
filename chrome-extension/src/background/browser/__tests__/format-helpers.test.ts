@@ -105,7 +105,7 @@ describe('formatPageInfo', () => {
     const text = formatPageInfo(facts, { maxPerKind: 1, geometry: false });
     expect(text).toContain('Links (40):');
     expect(text).toContain('- link "Home" region=navigation "Primary" state=expanded');
-    expect(text).toContain('...39 more');
+    expect(text).toContain('...39 more (raise max_per_kind up to 50, or use snapshot)');
   });
 
   it('draws the landmark tree with indentation by depth', () => {

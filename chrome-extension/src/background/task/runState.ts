@@ -85,10 +85,13 @@ export async function recoverInterruptedTask(
   const interrupted: RunningTaskRecord = { ...record, status: 'interrupted' };
   await saveRunningTask(interrupted, area);
   // ponytail: the action log lives in memory only, so the recovered memory carries no action results.
-  await deps.saveMemory(
-    record.taskId,
-    buildTaskMemory({ task: record.task, outcome: 'interrupted', finalAnswer: null, url: null, actions: [] }),
-  );
+  // Chat and plan answers have no task memory; writing one would replace what the last task did.
+  if (record.mode === 'act') {
+    await deps.saveMemory(
+      record.taskId,
+      buildTaskMemory({ task: record.task, outcome: 'interrupted', finalAnswer: null, url: null, actions: [] }),
+    );
+  }
   await deps.addNotice(record.taskId, t('bg_task_interruptedByRestart'));
   logger.warning(`Task ${record.taskId} was interrupted by a service-worker restart at step ${record.stepCount}`);
   return interrupted;

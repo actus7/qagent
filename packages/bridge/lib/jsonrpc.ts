@@ -4,6 +4,8 @@
 export const MCP_PROTOCOL_VERSION = '2025-06-18';
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
+const PROGRESS_INTERVAL_MS = 10_000;
+
 const JSON_RPC_ERROR = {
   parse: -32700,
   invalidRequest: -32600,
@@ -39,7 +41,14 @@ export interface McpToolResult {
 
 export interface McpToolHost {
   listTools(): McpToolDefinition[] | Promise<McpToolDefinition[]>;
-  callTool(name: string, args: Record<string, unknown>): Promise<McpToolResult>;
+  /** `signal` aborts when the client cancels the call. */
+  callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<McpToolResult>;
+}
+
+/** What one client connection needs besides answers: its calls in flight, and a way to send notifications. */
+export interface McpSession {
+  calls: Map<JsonRpcId, AbortController>;
+  notify(method: string, params?: Record<string, unknown>): void;
 }
 
 export interface McpServerInfo {
@@ -96,13 +105,30 @@ function negotiateProtocolVersion(requested: unknown): string {
     : MCP_PROTOCOL_VERSION;
 }
 
-async function callToolSafely(host: McpToolHost, name: string, args: Record<string, unknown>): Promise<McpToolResult> {
+async function callToolSafely(
+  host: McpToolHost,
+  name: string,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<McpToolResult> {
   try {
-    return await host.callTool(name, args);
+    return await host.callTool(name, args, signal);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Tool failed';
     return { isError: true, content: [{ type: 'text', text: message }] };
   }
+}
+
+/** Tells a client that asked for it that a long call is alive, so its own timeout does not give up on the call. */
+function startProgress(session: McpSession | undefined, meta: unknown): () => void {
+  const progressToken = isRecord(meta) ? meta.progressToken : undefined;
+  if (!session || (typeof progressToken !== 'string' && typeof progressToken !== 'number')) return () => {};
+  let progress = 0;
+  const timer = setInterval(() => {
+    progress += 1;
+    session.notify('notifications/progress', { progressToken, progress });
+  }, PROGRESS_INTERVAL_MS);
+  return () => clearInterval(timer);
 }
 
 async function handleRequest(
@@ -111,7 +137,8 @@ async function handleRequest(
   method: string,
   host: McpToolHost,
   server: McpServerInfo,
-): Promise<JsonRpcResponse> {
+  session?: McpSession,
+): Promise<JsonRpcResponse | null> {
   const params = isRecord(message.params) ? message.params : {};
   switch (method) {
     case 'initialize':
@@ -137,8 +164,14 @@ async function handleRequest(
         return jsonRpcError(id, JSON_RPC_ERROR.invalidParams, `Unknown tool: ${params.name}`);
       }
       const args = isRecord(params.arguments) ? params.arguments : {};
-      const result = await callToolSafely(host, params.name, args);
-      return { jsonrpc: '2.0', id, result };
+      const controller = new AbortController();
+      session?.calls.set(id, controller);
+      const stopProgress = startProgress(session, params._meta);
+      const result = await callToolSafely(host, params.name, args, controller.signal);
+      stopProgress();
+      session?.calls.delete(id);
+      // MCP: a cancelled request gets no answer.
+      return controller.signal.aborted ? null : { jsonrpc: '2.0', id, result };
     }
     default:
       return jsonRpcError(id, JSON_RPC_ERROR.methodNotFound, `Method not found: ${method}`);
@@ -153,16 +186,20 @@ export async function handleJsonRpcMessage(
   message: unknown,
   host: McpToolHost,
   server: McpServerInfo,
+  session?: McpSession,
 ): Promise<JsonRpcResponse | null> {
   if (!isRecord(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
     return jsonRpcError(isRecord(message) ? readId(message) : null, JSON_RPC_ERROR.invalidRequest, 'Invalid Request');
   }
   const isNotification = message.id === undefined;
   if (isNotification) {
+    if (message.method === 'notifications/cancelled' && isRecord(message.params)) {
+      session?.calls.get(message.params.requestId as JsonRpcId)?.abort();
+    }
     // notifications/initialized and other notifications need no answer.
     return null;
   }
-  return handleRequest(message, readId(message), message.method, host, server);
+  return handleRequest(message, readId(message), message.method, host, server, session);
 }
 
 /** Batch-aware wrapper: arrays are answered element by element, as older MCP clients may send them. */
@@ -170,12 +207,13 @@ export async function handleJsonRpcPayload(
   payload: unknown,
   host: McpToolHost,
   server: McpServerInfo,
+  session?: McpSession,
 ): Promise<JsonRpcResponse | JsonRpcResponse[] | null> {
-  if (!Array.isArray(payload)) return handleJsonRpcMessage(payload, host, server);
+  if (!Array.isArray(payload)) return handleJsonRpcMessage(payload, host, server, session);
   if (payload.length === 0) return jsonRpcError(null, JSON_RPC_ERROR.invalidRequest, 'Empty batch');
   const responses: JsonRpcResponse[] = [];
   for (const item of payload) {
-    const response = await handleJsonRpcMessage(item, host, server);
+    const response = await handleJsonRpcMessage(item, host, server, session);
     if (response) responses.push(response);
   }
   return responses.length > 0 ? responses : null;

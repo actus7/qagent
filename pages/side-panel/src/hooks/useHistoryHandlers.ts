@@ -2,11 +2,12 @@ import { useCallback } from 'react';
 import { chatHistoryStore, type Message } from '@extension/storage';
 import favoritesStorage from '@extension/storage/lib/prompt/favorites';
 import type { FavoritePrompt } from '@extension/storage/lib/prompt/favorites';
+import type { ChatSessionMetadata } from '@src/store/sidePanelStore';
 
 interface UseHistoryHandlersArgs {
   currentLocale: string;
   currentSessionId: string | null;
-  setChatSessions: (value: { id: string; title: string; createdAt: number }[]) => void;
+  setChatSessions: (value: ChatSessionMetadata[]) => void;
   setShowHistory: (value: boolean) => void;
   setCurrentSessionId: (value: string | null) => void;
   setMessages: (messages: Message[]) => void;
@@ -29,7 +30,7 @@ export const useHistoryHandlers = ({
   const loadChatSessions = useCallback(async () => {
     try {
       const sessions = await chatHistoryStore.getSessionsMetadata();
-      setChatSessions(sessions.sort((a, b) => b.createdAt - a.createdAt));
+      setChatSessions(sessions.sort((a, b) => b.updatedAt - a.updatedAt));
     } catch (error) {
       console.error('Failed to load chat sessions:', error);
     }

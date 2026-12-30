@@ -45,7 +45,8 @@ interface ChatInputProps {
   setContent?: (setter: ((text: string) => void) | null) => void;
   action:
     | { type: 'send' }
-    | { type: 'stop'; onStopTask: () => void }
+    /** onAnswer is set while the agent waits for an answer: Enter then sends the text to it. False keeps the text. */
+    | { type: 'stop'; onStopTask: () => void; onAnswer?: (answer: string) => boolean }
     | { type: 'replay'; historicalSessionId: string; onReplay: (sessionId: string) => void };
   /** Open tabs offered by the "@" popup. */
   mentionTabs?: MentionSource[];
@@ -193,8 +194,12 @@ function ChatInput({
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (disabled || action.type !== 'send' || submittingRef.current) return;
       const trimmedText = text.trim();
+      if (action.type === 'stop' && action.onAnswer) {
+        if (trimmedText && action.onAnswer(trimmedText)) setText('');
+        return;
+      }
+      if (disabled || action.type !== 'send' || submittingRef.current) return;
 
       if (trimmedText === '/new' && !hasAttachments) {
         setText('');
@@ -235,19 +240,24 @@ function ChatInput({
         const displayContent = displayParts.filter(Boolean).join('\n\n');
 
         submittingRef.current = true;
+        // Cleared before the wait: classifying the message takes seconds, and the next one can be typed meanwhile.
+        setText('');
+        setAttachedFiles([]);
+        setAttachments([]);
+        let accepted: boolean | void = false;
         try {
-          const accepted = await onSendMessage(messageContent, displayContent, attachments);
-          if (accepted !== false) {
-            setText('');
-            setAttachedFiles([]);
-            setAttachments([]);
-          }
+          accepted = await onSendMessage(messageContent, displayContent, attachments);
         } finally {
           submittingRef.current = false;
+          if (accepted === false) {
+            setText(current => current || text);
+            setAttachedFiles(current => (current.length > 0 ? current : attachedFiles));
+            setAttachments(current => (current.length > 0 ? current : attachments));
+          }
         }
       }
     },
-    [text, attachedFiles, attachments, hasAttachments, onSendMessage, onNewChat, onSchedule, disabled, action.type],
+    [text, attachedFiles, attachments, hasAttachments, onSendMessage, onNewChat, onSchedule, disabled, action],
   );
 
   const handleKeyDown = useCallback(
@@ -583,7 +593,16 @@ function ChatInput({
           <div className="flex min-w-0 items-center gap-2">
             {footer}
             {action.type === 'stop' ? (
-              <Button type="button" variant="destructive" size="sm" onClick={action.onStopTask}>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={event => {
+                  // Stopping can turn this same button into the submit button before the click ends, which would send the
+                  // next draft.
+                  event.preventDefault();
+                  action.onStopTask();
+                }}>
                 <FiSquare size={13} className="mr-1.5" />
                 {t('chat_buttons_stop')}
               </Button>

@@ -1,9 +1,10 @@
 import { memo, useState, lazy, Suspense } from 'react';
-import { FiCheck, FiCopy, FiChevronRight, FiAlertCircle, FiZap } from 'react-icons/fi';
+import { FiCheck, FiCopy, FiChevronRight, FiAlertCircle, FiSettings, FiZap } from 'react-icons/fi';
 import { Actors, type Message } from '@extension/storage';
 import { t } from '@extension/i18n';
 import { useLanguage } from '@extension/shared';
 import { assistantCopy } from '../lib/assistant-copy';
+import { openOptions } from '../lib/open-options';
 
 const Markdown = lazy(() => import('./ResponseMarkdown'));
 
@@ -11,8 +12,17 @@ const Markdown = lazy(() => import('./ResponseMarkdown'));
 // hard break. A task that ends with a report (done with success: false) arrives as a notice and is Markdown.
 const keepLineBreaks = (text: string) => text.replace(/([^\n])\n(?!\n)/g, '$1  \n');
 
-// Only the newest messages are mounted; older ones load on request so a long chat does not mount hundreds of Markdown trees.
-const RENDER_WINDOW = 200;
+// Only the newest rows are mounted; older ones load on request so a long chat does not mount hundreds of Markdown trees.
+// Counted in rows, not messages: a long activity log is one row, so it never hides the question that started it.
+const RENDER_WINDOW = 50;
+
+// Errors the user fixes under Settings → Models; a notice with one of these texts gets a button that opens it.
+const MODEL_SETUP_ERRORS = [
+  'bg_errors_modelAuth',
+  'bg_errors_modelNotFound',
+  'bg_task_noModel',
+  'bg_task_providerMissing',
+] as const;
 
 // Row keys must survive the window sliding: a streamed answer keeps its streamId, every other message gets an
 // identity assigned once per object (an index would shift for every row whenever the window moves).
@@ -40,9 +50,9 @@ function groupMessages(messages: Message[]): Message[][] {
 
 export default memo(function MessageList({ messages, onContinue }: { messages: Message[]; onContinue?: () => void }) {
   const [windowSize, setWindowSize] = useState(RENDER_WINDOW);
-  const hiddenCount = Math.max(0, messages.length - windowSize);
-  const visible = hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
-  const groups = groupMessages(visible);
+  const groups = groupMessages(messages);
+  const hiddenGroups = groups.slice(0, Math.max(0, groups.length - windowSize));
+  const hiddenCount = hiddenGroups.flat().length;
   return (
     <div className="assistant-messages">
       {hiddenCount > 0 ? (
@@ -53,17 +63,19 @@ export default memo(function MessageList({ messages, onContinue }: { messages: M
           {t('chat_showEarlier', [String(hiddenCount)])}
         </button>
       ) : null}
-      {groups.map(group =>
-        group[0].kind === 'activity' ? (
-          <ActivityGroup key={keyOf(group[0])} messages={group} />
-        ) : (
-          <MessageBlock
-            key={keyOf(group[0])}
-            message={group[0]}
-            onContinue={group[0] === messages.at(-1) ? onContinue : undefined}
-          />
-        ),
-      )}
+      {groups
+        .slice(hiddenGroups.length)
+        .map(group =>
+          group[0].kind === 'activity' ? (
+            <ActivityGroup key={keyOf(group[0])} messages={group} />
+          ) : (
+            <MessageBlock
+              key={keyOf(group[0])}
+              message={group[0]}
+              onContinue={group[0] === messages.at(-1) ? onContinue : undefined}
+            />
+          ),
+        )}
     </div>
   );
 });
@@ -111,6 +123,7 @@ const MessageBlock = memo(function MessageBlock({
   const [copyError, setCopyError] = useState('');
   const isUser = message.actor === Actors.USER;
   const isNotice = message.actor === Actors.SYSTEM;
+  const isModelSetupError = isNotice && MODEL_SETUP_ERRORS.some(key => message.content.includes(t(key)));
   if (message.content === t('sidepanel_progress_message')) return null;
   if (message.kind === 'compaction') {
     // The summary is stored for the model; the UI keeps the full history and only marks where it was compacted.
@@ -152,6 +165,12 @@ const MessageBlock = memo(function MessageBlock({
           <button type="button" className="assistant-execute-plan" onClick={onContinue}>
             <FiZap size={14} />
             {t('chat_continueTask')}
+          </button>
+        ) : null}
+        {isModelSetupError ? (
+          <button type="button" className="assistant-execute-plan" onClick={() => openOptions('models')}>
+            <FiSettings size={14} />
+            {t('welcome_openSettings')}
           </button>
         ) : null}
       </div>

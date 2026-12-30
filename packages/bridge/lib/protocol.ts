@@ -22,6 +22,13 @@ export const MCP_BRIDGE_METHODS = [
 ] as const;
 export type McpBridgeMethod = (typeof MCP_BRIDGE_METHODS)[number];
 
+/** Methods that wait for the browser or a whole task: the bridge bounds them, not the clients of the control channel. */
+export const LONG_METHODS: ReadonlySet<string> = new Set<McpBridgeMethod>(['run_task', 'run_action']);
+
+/** Ends the message of every failure that can hide an action that did run. */
+export const MAY_HAVE_RUN_HINT =
+  'The action may already have run: check the page with page_snapshot (or a task with qagent_get_status) before repeating it.';
+
 /** Requests the extension sends to the daemon: host tools for the in-extension agent, and CLI agents. */
 export const MCP_BRIDGE_HOST_METHODS = [
   'shell_exec',

@@ -45,7 +45,8 @@ function AssistantHeader({
       </div>
       <div className="assistant-header-actions">
         {showHistory ? (
-          <Button className="assistant-header-back" variant="ghost" size="sm" onClick={onBackToChat}>
+          // eslint-disable-next-line jsx-a11y-x/no-autofocus -- the button that opened the history is gone, so the focus would be lost
+          <Button autoFocus className="assistant-header-back" variant="ghost" size="sm" onClick={onBackToChat}>
             {t('nav_back')}
           </Button>
         ) : (

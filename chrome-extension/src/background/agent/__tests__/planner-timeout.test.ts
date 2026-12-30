@@ -7,6 +7,7 @@ import type { AgentContext } from '../types';
 import { systemMessage, userMessage } from '../messages/model-messages';
 import { fakeChatModel } from '../../__tests__/utils/fakeChatModel';
 
+vi.mock('@extension/i18n', () => ({ t: (key: string, args: string[] = []) => [key, ...args].join(' ') }));
 vi.mock('ai', async importOriginal => ({ ...(await importOriginal<typeof AiModule>()), generateText: vi.fn() }));
 
 function createPlanner() {
@@ -29,8 +30,43 @@ function createPlanner() {
   return { planner, emitEvent };
 }
 
-describe('PlannerAgent timeouts', () => {
+describe('PlannerAgent', () => {
   afterEach(() => vi.mocked(generateText).mockReset());
+
+  it('hands the final answer over as the model wrote it', async () => {
+    const answer = 'The account is ada@example.com, password: hunter2pass.';
+    const { planner, emitEvent } = createPlanner();
+    vi.spyOn(planner, 'invoke').mockResolvedValue({
+      observation: 'saw password: hunter2pass',
+      challenges: '',
+      done: true,
+      next_steps: '',
+      final_answer: answer,
+      reasoning: '',
+      web_task: true,
+    });
+
+    const output = await planner.execute();
+
+    expect(output.result?.final_answer).toBe(answer);
+    expect(output.result?.observation).toBe('saw [REDACTED_CREDENTIAL]');
+    expect(emitEvent).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), answer);
+  });
+
+  it('explains a provider failure instead of showing its raw text', async () => {
+    const { planner, emitEvent } = createPlanner();
+    vi.spyOn(planner, 'invoke').mockRejectedValue(Object.assign(new Error('upstream boom'), { statusCode: 500 }));
+
+    const output = await planner.execute();
+
+    expect(emitEvent).toHaveBeenNthCalledWith(1, expect.anything(), expect.anything(), 'exec_plan_start');
+    expect(output.error).toBe('bg_errors_modelServer');
+    expect(emitEvent).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'exec_step_fail bg_errors_modelServer',
+    );
+  });
 
   it('returns the timeout as a step error instead of cancelling the planner', async () => {
     vi.mocked(generateText).mockRejectedValue(new LLMTimeoutError('[planner-model] structured output timed out'));
@@ -40,6 +76,10 @@ describe('PlannerAgent timeouts', () => {
 
     expect(output.error).toContain('timed out');
     expect(output.result).toBeUndefined();
-    expect(emitEvent).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.stringContaining('timed out'));
+    expect(emitEvent).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.stringContaining('timed out'),
+    );
   });
 });

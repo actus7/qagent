@@ -98,6 +98,8 @@ window.buildDomTree = (
   const ID = { current: startId };
 
   const HIGHLIGHT_CONTAINER_ID = 'playwright-highlight-container';
+  // Attached once after the walk: appending boxes between the layout reads would force a re-layout per element
+  let pendingContainer = null;
 
   // Add a WeakMap cache for XPath strings
   const xpathCache = new WeakMap();
@@ -124,7 +126,7 @@ window.buildDomTree = (
 
     try {
       // Create or get highlight container
-      let container = document.getElementById(HIGHLIGHT_CONTAINER_ID);
+      let container = pendingContainer || document.getElementById(HIGHLIGHT_CONTAINER_ID);
       if (!container) {
         container = document.createElement('div');
         container.id = HIGHLIGHT_CONTAINER_ID;
@@ -139,7 +141,7 @@ window.buildDomTree = (
         container.style.backgroundColor = 'transparent';
         // Show or hide the container based on the showHighlightElements flag
         container.style.display = showHighlightElements ? 'block' : 'none';
-        document.body.appendChild(container);
+        pendingContainer = container;
       }
 
       // Get element client rects
@@ -1186,12 +1188,22 @@ window.buildDomTree = (
    * @param {HTMLElement} node - The node to process.
    * @param {HTMLElement | null} parentIframe - The parent iframe node.
    * @param {boolean} isParentHighlighted - Whether the parent node is highlighted.
-   * @returns {string | null} The ID of the node data object, or null if the node is not processed.
+   * @param {number} depth - How deep the node is below the root.
+   * @param {boolean} keepText - Whether text directly in this position is printed on its own (its parent is a top element).
+   * @param {boolean} inIndexed - Whether an ancestor has an index; its whole subtree describes it, so nothing is pruned.
+   * @returns {string | null} The ID of the node data object, or null if the node is not processed or nothing reads it.
    */
   const MAX_DEPTH = 100;
   let visitedNodes;
 
-  function buildDomTree(node, parentIframe = null, isParentHighlighted = false, depth = 0) {
+  function buildDomTree(
+    node,
+    parentIframe = null,
+    isParentHighlighted = false,
+    depth = 0,
+    keepText = false,
+    inIndexed = false,
+  ) {
     // Initialize visited nodes tracking on first call
     if (!visitedNodes) {
       visitedNodes = new WeakSet();
@@ -1242,7 +1254,7 @@ window.buildDomTree = (
 
     // Process text nodes
     if (node.nodeType === Node.TEXT_NODE) {
-      const textContent = node.textContent?.trim();
+      const textContent = inIndexed || keepText ? node.textContent?.trim() : '';
       if (!textContent) {
         return null;
       }
@@ -1356,6 +1368,7 @@ window.buildDomTree = (
     }
 
     // Process children, with special handling for iframes and rich text editors
+    const childInIndexed = nodeWasHighlighted || inIndexed;
     if (node.tagName) {
       const tagName = node.tagName.toLowerCase();
 
@@ -1390,7 +1403,7 @@ window.buildDomTree = (
             const iframeDoc = node.contentDocument || node.contentWindow?.document;
             if (iframeDoc && iframeDoc.childNodes) {
               for (const child of Array.from(iframeDoc.childNodes)) {
-                const domElement = buildDomTree(child, node, false, depth + 1);
+                const domElement = buildDomTree(child, node, false, depth + 1, false, childInIndexed);
                 if (domElement) nodeData.children.push(domElement);
               }
             }
@@ -1413,7 +1426,14 @@ window.buildDomTree = (
       ) {
         // Process all child nodes to capture formatted text
         for (const child of Array.from(node.childNodes)) {
-          const domElement = buildDomTree(child, parentIframe, nodeWasHighlighted, depth + 1);
+          const domElement = buildDomTree(
+            child,
+            parentIframe,
+            nodeWasHighlighted,
+            depth + 1,
+            nodeData.isTopElement,
+            childInIndexed,
+          );
           if (domElement) nodeData.children.push(domElement);
         }
       } else {
@@ -1421,7 +1441,14 @@ window.buildDomTree = (
         if (node.shadowRoot) {
           nodeData.shadowRoot = true;
           for (const child of Array.from(node.shadowRoot.childNodes)) {
-            const domElement = buildDomTree(child, parentIframe, nodeWasHighlighted, depth + 1);
+            const domElement = buildDomTree(
+              child,
+              parentIframe,
+              nodeWasHighlighted,
+              depth + 1,
+              nodeData.isTopElement,
+              childInIndexed,
+            );
             if (domElement) nodeData.children.push(domElement);
           }
         }
@@ -1429,7 +1456,14 @@ window.buildDomTree = (
         for (const child of Array.from(node.childNodes)) {
           // Pass the highlighted status of the *current* node to its children
           const passHighlightStatusToChild = nodeWasHighlighted || isParentHighlighted;
-          const domElement = buildDomTree(child, parentIframe, passHighlightStatusToChild, depth + 1);
+          const domElement = buildDomTree(
+            child,
+            parentIframe,
+            passHighlightStatusToChild,
+            depth + 1,
+            nodeData.isTopElement,
+            childInIndexed,
+          );
           if (domElement) nodeData.children.push(domElement);
         }
       }
@@ -1446,6 +1480,12 @@ window.buildDomTree = (
       }
     }
 
+    // Not indexed, describes no indexed element and holds nothing that is: no reader needs it.
+    // Iframes stay, because dom/service.ts reads their load error and size.
+    if (!childInIndexed && nodeData.children.length === 0 && nodeData.tagName !== 'iframe') {
+      return null;
+    }
+
     const id = `${ID.current++}`;
     DOM_HASH_MAP[id] = nodeData;
     return id;
@@ -1454,6 +1494,7 @@ window.buildDomTree = (
   // Reset visited nodes for new DOM tree build
   visitedNodes = null;
   const rootId = buildDomTree(document.body);
+  if (pendingContainer) document.body.appendChild(pendingContainer);
 
   // Clear the cache before starting
   DOM_CACHE.clearCache();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { t } from '@extension/i18n';
 import { BaseAgent, type BaseAgentOptions, type ExtraAgentOptions } from './base';
 import { normalizeActions } from './normalize-actions';
 import { createLogger } from '@src/background/log';
@@ -9,7 +10,7 @@ import { buildDynamicActionSchema } from '../actions/builder';
 import { agentBrainSchema } from '../types';
 import { type ModelMessage, userMessage } from '../messages/model-messages';
 import { Actors, ExecutionState } from '../event/types';
-import { classifyModelError, LLMTimeoutError, RequestCancelledError } from './errors';
+import { classifyModelError, describeModelError, LLMTimeoutError, RequestCancelledError } from './errors';
 import { calcBranchPathHashSet } from '@src/background/browser/dom/views';
 import { type BrowserState, BrowserStateHistory } from '@src/background/browser/views';
 import { repairJsonString } from '@src/background/utils';
@@ -191,7 +192,7 @@ export class NavigatorAgent extends BaseAgent<NavigatorOutputSchema, NavigatorRe
     let actionResults: ActionResult[] = [];
 
     try {
-      await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_START, 'Navigating...');
+      await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_START, t('exec_step_start'));
       logger.debug('Navigator execute started', {
         taskId: this.context.taskId,
         step: this.context.nSteps,
@@ -282,7 +283,7 @@ export class NavigatorAgent extends BaseAgent<NavigatorOutputSchema, NavigatorRe
         return agentOutput;
       }
       // emit event
-      await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_OK, 'Navigation done');
+      await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_OK, t('exec_step_ok'));
       let done = false;
       if (actionResults.length > 0 && actionResults[actionResults.length - 1].isDone) {
         done = true;
@@ -295,22 +296,22 @@ export class NavigatorAgent extends BaseAgent<NavigatorOutputSchema, NavigatorRe
       return agentOutput;
     } catch (error) {
       this.removeLastStateMessageFromMemory();
-      const errorMessage = error instanceof Error ? error.message : String(error);
       // Check if this is an authentication error
       // Real user aborts only; an LLM timeout is a counted, retryable step failure (not classified)
       const modelError = classifyModelError(error);
       if (modelError) throw modelError;
 
-      const errorString = `Navigation failed: ${errorMessage}`;
-      logger.error(errorString, error);
-      await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_FAIL, errorString);
+      logger.error('Navigation failed:', error);
+      // Described here, while the provider's status is still attached: the executor only gets this text.
+      const errorMessage = describeModelError(error, t);
+      await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_FAIL, t('exec_step_fail', [errorMessage]));
       agentOutput.error = errorMessage;
       return agentOutput;
     } finally {
       // if the task is cancelled, remove the last state message from memory and emit event
       if (cancelled) {
         this.removeLastStateMessageFromMemory();
-        await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_CANCEL, 'Navigation cancelled');
+        await this.context.emitEvent(Actors.NAVIGATOR, ExecutionState.STEP_CANCEL, t('exec_step_cancel'));
       }
       if (browserStateHistory) {
         // Create a copy of actionResults to store in history

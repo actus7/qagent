@@ -20,7 +20,7 @@ export async function readSelectedTabs(tabIds: number[]): Promise<string> {
     [...new Set(tabIds)].slice(0, 12).map(async tabId => {
       const tab = await chrome.tabs.get(tabId);
       if (!tab.url || !/^https?:\/\//i.test(tab.url)) {
-        throw new Error('Uma das abas selecionadas não permite leitura. Remova-a do contexto.');
+        throw new Error(t('bg_assistant_tabNotReadable'));
       }
       const result = await chrome.scripting.executeScript({
         target: { tabId },
@@ -39,7 +39,7 @@ export async function readSelectedTabs(tabIds: number[]): Promise<string> {
         args: [MAX_PAGE_CHARS],
       });
       const page = result[0]?.result;
-      if (!page) throw new Error('Não foi possível ler a página selecionada.');
+      if (!page) throw new Error(t('bg_assistant_pageReadFailed'));
       return JSON.stringify({ tabId, ...page });
     }),
   );

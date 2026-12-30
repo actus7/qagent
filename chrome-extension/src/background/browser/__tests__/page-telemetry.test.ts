@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_READ_LIMIT,
   RingBuffer,
@@ -197,6 +197,18 @@ describe('request detail', () => {
     expect(await readBodyText(null, 'application/json')).toContain('no response');
     const gone = { text: async () => Promise.reject(new Error('No resource with given identifier')) };
     expect(await readBodyText(gone, 'application/json')).toContain('no longer available');
+  });
+
+  it('gives up on a body that never ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const stream = { text: () => new Promise<string>(() => {}) };
+      const read = readBodyText(stream, 'text/event-stream');
+      await vi.runAllTimersAsync();
+      expect(await read).toContain('still streaming');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('formats the summary line, both header blocks and the body', () => {

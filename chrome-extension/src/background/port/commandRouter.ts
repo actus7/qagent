@@ -1,6 +1,7 @@
 import { llmProviderStore } from '@extension/storage';
 import { t } from '@extension/i18n';
 import type { SidePanelCommandMessage, SidePanelResponseMessage } from '@extension/shared';
+import { ExecutionState } from '../agent/event/types';
 import { DEFAULT_AGENT_OPTIONS } from '../agent/types';
 import { createLogger } from '../log';
 import { loadAssistantModel } from '../services/assistant-model';
@@ -19,6 +20,7 @@ import {
   runAssistantTask,
   type TaskOrigin,
 } from '../task/taskRunner';
+import { systemTaskEvent } from './panelPort';
 
 const logger = createLogger('background');
 
@@ -61,8 +63,11 @@ export async function routeSidePanelCommand(
     }
 
     case 'pause_task': {
-      await pauseActiveTask();
-      return post({ type: 'success' });
+      if (await pauseActiveTask()) return post({ type: 'success' });
+      // The panel shows "paused" as soon as it asks; the resume event puts it back to running.
+      const { panelTask } = runtimeStore.getState();
+      if (panelTask) post(systemTaskEvent(panelTask.taskId, ExecutionState.TASK_RESUME));
+      return post({ type: 'error', error: t('bg_task_pauseUnsupported') });
     }
 
     case 'answer_question': {

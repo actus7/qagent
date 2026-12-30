@@ -1,6 +1,6 @@
 import { t } from '@extension/i18n';
 import { describeModelError } from '../agent/agents/errors';
-import { chatHistoryStore } from '@extension/storage';
+import { Actors, chatHistoryStore } from '@extension/storage';
 import type { ExecutionPortEventMessage, SidePanelTaskCommand } from '@extension/shared';
 import type { Executor } from '../agent/executor';
 import { ExecutionState } from '../agent/event/types';
@@ -8,7 +8,7 @@ import { buildTaskMemory, composeFollowUpTask, type TaskMemoryOutcome } from '..
 import { createLogger } from '../log';
 import { withTimeout } from '../browser/page-script';
 import ScopedBrowserContext from '../browser/scoped-context';
-import { postToPanel } from '../port/panelPort';
+import { postToPanel, systemTaskEvent } from '../port/panelPort';
 import { loadConversationContext, streamBrowserAnswer } from '../services/browser-assistant';
 import { compactIfNeeded } from '../services/conversation-compaction';
 import { attentionEventForState, notifyTaskAttention } from '../services/task-notifications';
@@ -19,7 +19,7 @@ import { browserContext, isAgentBrowserContext } from '../state/browserSession';
 import { runtimeStore } from '../state/runtimeStore';
 import { mcpActionsInFlight } from '../state/mcpActivity';
 import { startAgentBrowserStream, stopAgentBrowserStream, syncAgentBrowserToTabUrl } from './agentBrowserControl';
-import { subscribeToExecutorEvents } from './executorEvents';
+import { deliverFinalAnswer, subscribeToExecutorEvents } from './executorEvents';
 import { clearRunningTask, saveRunningTask, startServiceWorkerKeepAlive, updateRunningTaskSteps } from './runState';
 import { setupExecutor } from './setupExecutor';
 import { taskTabGroups } from '../services/tab-groups';
@@ -84,10 +84,13 @@ async function rememberTask(
 // instead of being dropped.
 let pauseRequested = false;
 
-export async function pauseActiveTask(): Promise<void> {
+/** False when the running task cannot be paused: the daemon has no pause, so a CLI agent keeps driving the page. */
+export async function pauseActiveTask(): Promise<boolean> {
+  if (cliTaskRunning) return false;
   const { currentExecutor } = runtimeStore.getState();
   if (currentExecutor) await currentExecutor.pause();
   else if (activeTask) pauseRequested = true;
+  return true;
 }
 
 export async function resumeActiveTask(): Promise<void> {
@@ -124,8 +127,13 @@ export function isCliAgentTaskRunning(): boolean {
 export interface AssistantTaskHooks {
   /** Who started the task (default: the side panel). */
   origin?: TaskOrigin;
-  /** Called once the task has ended, with its terminal state (null when no terminal state was emitted). */
-  onFinished?: (state: string | null) => void;
+  /** Called once the task has ended, with its terminal state (null when none was emitted) and its details. */
+  onFinished?: (state: string | null, details: string) => void;
+}
+
+/** True when no panel shows (and saves) how the task ended. An MCP task has no chat to save to, so it never counts. */
+function endsUnseen(origin: TaskOrigin): boolean {
+  return origin === 'schedule' || (origin === 'panel' && !runtimeStore.getState().panelTask?.port);
 }
 
 export async function runAssistantTask(
@@ -136,7 +144,8 @@ export async function runAssistantTask(
   if (isBrowserBusy()) throw new TaskBusyError();
   const controller = new AbortController();
   activeTask = controller;
-  activeOrigin = hooks.origin ?? 'panel';
+  const origin = hooks.origin ?? 'panel';
+  activeOrigin = origin;
   pauseRequested = false;
   const stopKeepAlive = startServiceWorkerKeepAlive();
   const options = message.options ?? {};
@@ -146,13 +155,7 @@ export async function runAssistantTask(
   let executor: Executor | null = null;
   let terminalEvent: ExecutionPortEventMessage | null = null;
   const emit = (state: ExecutionState, details = '') => {
-    const event: ExecutionPortEventMessage = {
-      type: 'execution',
-      actor: 'system',
-      state,
-      data: { taskId: message.taskId, step: 0, maxSteps: 0, details },
-      timestamp: Date.now(),
-    };
+    const event = systemTaskEvent(message.taskId, state, details);
     if (state === ExecutionState.TASK_START) postToPanel(event);
     else terminalEvent = event;
   };
@@ -160,6 +163,16 @@ export async function runAssistantTask(
     // The slot is claimed before this check (it may wait on chrome.storage.managed), so a pause or stop sent meanwhile
     // finds the task. Every entry point (panel, MCP, schedule, replay) goes through here, so all follow the same policy.
     await assertManagedProvidersAllowed(await loadManagedPolicy());
+    // For every mode: when the worker dies, the next one tells the chat why its last message has no answer.
+    await saveRunningTask({
+      taskId: message.taskId,
+      task: message.task,
+      mode,
+      tabIds,
+      stepCount: 0,
+      status: 'running',
+      startedAt: Date.now(),
+    });
     if (mode !== 'act') {
       emit(ExecutionState.TASK_START);
       const model = await loadAssistantModel(options.modelAgent);
@@ -179,7 +192,8 @@ export async function runAssistantTask(
         signal: controller.signal,
         post: postToPanel,
       });
-      emit(controller.signal.aborted ? ExecutionState.TASK_CANCEL : ExecutionState.TASK_OK);
+      if (controller.signal.aborted) emit(ExecutionState.TASK_CANCEL, t('bg_task_interrupted'));
+      else emit(ExecutionState.TASK_OK);
       return;
     }
     if (tabIds.length === 0) throw new Error(t('bg_task_selectTab'));
@@ -190,7 +204,7 @@ export async function runAssistantTask(
       // The overlay takes the CLI's colour; the CLI's own steps drive the status text.
       const overlayOn = !isAgentBrowserContext(browserContext);
       const driver = driverForCliRunner(cliRunner);
-      if (overlayOn) showOverlay(primaryTabId, driver, t('sidepanel_progress_message'));
+      if (overlayOn) showOverlay(primaryTabId, driver, t('exec_task_start'));
       cliTaskRunning = true;
       const outcome = await runCliAgentTask({
         taskId: message.taskId,
@@ -209,21 +223,14 @@ export async function runAssistantTask(
       });
       if (overlayOn) hideOverlay();
       if (controller.signal.aborted) emit(ExecutionState.TASK_CANCEL, t('bg_task_interrupted'));
-      else if (outcome.ok) emit(ExecutionState.TASK_OK, outcome.text);
-      else emit(ExecutionState.TASK_FAIL, outcome.error ?? '');
+      else if (outcome.ok) {
+        if (outcome.text) await deliverFinalAnswer(message.taskId, outcome.text);
+        emit(ExecutionState.TASK_OK, outcome.text);
+      } else emit(ExecutionState.TASK_FAIL, outcome.error ?? '');
       return;
     }
     if (browserContext instanceof ScopedBrowserContext) browserContext.setAllowedTabs(tabIds);
     await taskTabGroups.start(message.taskId, tabIds);
-    await saveRunningTask({
-      taskId: message.taskId,
-      task: message.task,
-      mode,
-      tabIds,
-      stepCount: 0,
-      status: 'running',
-      startedAt: Date.now(),
-    });
     // Independent reads: started together so the task memory does not wait for the conversation load
     const memoryRequest = chatHistoryStore.getTaskMemory(message.taskId).catch(error => {
       logger.error('Failed to read the task memory for follow-ups:', error);
@@ -244,7 +251,7 @@ export async function runAssistantTask(
     const currentTask = [message.task, buildFileAttachmentNote(message.attachments)].filter(Boolean).join('\n\n');
     const task = composeFollowUpTask({ memory, history: conversation, currentTask });
     // Only the panel can answer ask_user or hand control back, so other runs never wait for a person.
-    const interactive = activeOrigin === 'panel';
+    const interactive = origin === 'panel';
     executor = await setupExecutor(message.taskId, task, browserContext, options, message.attachments, interactive);
     if (controller.signal.aborted) {
       emit(ExecutionState.TASK_CANCEL, t('bg_task_interrupted'));
@@ -288,7 +295,7 @@ export async function runAssistantTask(
     // Assigned from the event callback, which TypeScript cannot see here; the cast restores the declared type.
     const finalEvent = terminalEvent as ExecutionPortEventMessage | null;
     const cleanup = async () => {
-      if (mode === 'act') await clearRunningTask();
+      await clearRunningTask();
       await taskTabGroups.finish(message.taskId);
       if (executor) {
         await rememberTask(message.taskId, message.task, executor, finalEvent, primaryTabId);
@@ -305,10 +312,19 @@ export async function runAssistantTask(
       activeTask = null;
       activeOrigin = null;
     }
-    hooks.onFinished?.(finalEvent?.state ?? null);
+    hooks.onFinished?.(finalEvent?.state ?? null, finalEvent?.data.details ?? '');
     if (finalEvent) {
+      const { details } = finalEvent.data;
       const attention = attentionEventForState(finalEvent.state);
-      if (attention) void notifyTaskAttention(attention, finalEvent.data.details);
+      if (attention) void notifyTaskAttention(attention, details, origin);
+      const failedOrCancelled = [ExecutionState.TASK_FAIL, ExecutionState.TASK_CANCEL].some(
+        state => state === finalEvent.state,
+      );
+      if (failedOrCancelled && details && endsUnseen(origin)) {
+        chatHistoryStore
+          .addMessage(message.taskId, { actor: Actors.SYSTEM, content: details, timestamp: finalEvent.timestamp })
+          .catch(error => logger.error('Failed to save why the task ended:', error));
+      }
       postToPanel(finalEvent);
     }
   }

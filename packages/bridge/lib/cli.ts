@@ -1,10 +1,14 @@
 // The `qagent` command line: start, mcp, pair, status, stop.
+import { constants, getPriority, setPriority } from 'node:os';
 import { ensureToken, configFilePath, readToken, rotateToken } from './config';
 import { ControlClient } from './control';
 import { QAgentDaemon } from './daemon';
 import { runMcpServer } from './mcp-server';
-import { CONTROL_DEFAULT_PORT, MCP_BRIDGE_DEFAULT_PORT } from './protocol';
+import { BridgeError, CONTROL_DEFAULT_PORT, MCP_BRIDGE_DEFAULT_HOST, MCP_BRIDGE_DEFAULT_PORT } from './protocol';
 import { PACKAGE_VERSION } from './version';
+
+// Someone waits at the terminal for this answer, and a healthy daemon needs milliseconds.
+const CLI_TIMEOUT_MS = 10_000;
 
 const USAGE = `qagent ${PACKAGE_VERSION} - local bridge between QAgent (Chrome extension) and MCP clients and CLI agents
 
@@ -59,7 +63,22 @@ function controlPortFromEnv(env: NodeJS.ProcessEnv): number {
   return Number.isInteger(port) ? port : CONTROL_DEFAULT_PORT;
 }
 
+/**
+ * Windows Task Scheduler starts programs below normal priority, and a busy computer then starves the daemon for
+ * minutes. A refused change is not worth failing the start.
+ */
+export function raiseToNormalPriority(set: (priority: number) => void = setPriority): void {
+  const normal = constants.priority.PRIORITY_NORMAL;
+  try {
+    // Higher numbers mean lower priority.
+    if (getPriority() > normal) set(normal);
+  } catch (error) {
+    console.error(`qagent: could not raise the priority: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 async function start(flags: Flags, env: NodeJS.ProcessEnv, out: (line: string) => void): Promise<number> {
+  raiseToNormalPriority();
   const { token, created } = ensureToken(env);
   const daemon = new QAgentDaemon({
     token,
@@ -84,50 +103,79 @@ async function start(flags: Flags, env: NodeJS.ProcessEnv, out: (line: string) =
 
 function pair(flags: Flags, env: NodeJS.ProcessEnv, out: (line: string) => void): number {
   const token = flags.switches.has('rotate') ? rotateToken(env) : ensureToken(env).token;
+  const controlPort = controlPortFromEnv(env);
+  // The daemon reads the extension port only from its environment, so another port goes into the registration.
+  const port = env.QAGENT_MCP_PORT ?? String(MCP_BRIDGE_DEFAULT_PORT);
+  const portArg = (flag: string) =>
+    port === String(MCP_BRIDGE_DEFAULT_PORT) ? '' : ` ${flag} QAGENT_MCP_PORT=${port}`;
   out(`Shared token: ${token}`);
   out('');
   out('Setup:');
   out('  1. Load the QAgent extension (chrome://extensions, Developer mode, Load unpacked: dist/).');
-  out('  2. Open the extension options, section "MCP bridge": enable it and paste the token above.');
+  out('  2. In the extension: Settings > Integrations > "MCP client control (Claude Code, Codex)".');
+  out('     Paste the token above, then turn it on.');
   out('  3. Nothing to start by hand: the first "qagent mcp" starts the shared daemon in the background.');
   out('  4. Register the MCP server in your CLI:');
-  out('       Claude Code: claude mcp add qagent -- qagent mcp');
-  out('       Codex:       codex mcp add qagent -- qagent mcp');
+  out(`       Claude Code:            claude mcp add qagent${portArg('-e')} -- qagent mcp`);
+  out(`       Claude Code on Windows: claude mcp add qagent${portArg('-e')} -- cmd /c qagent mcp`);
+  out(`       Codex:                  codex mcp add qagent${portArg('--env')} -- qagent mcp`);
   if (flags.switches.has('rotate')) {
     out('');
-    out('The token was rotated. Update the extension settings and restart the daemon.');
+    out('The token was rotated: paste the new one in the extension and restart the open MCP clients.');
+    out(`A daemon that is still running keeps the old token. End the process that listens on port ${controlPort}.`);
+    out('Next time, run "qagent stop" before "qagent pair --rotate".');
   }
   return 0;
 }
 
-async function status(env: NodeJS.ProcessEnv, out: (line: string) => void): Promise<number> {
+/** Says why the daemon did not do what was asked, and what to do about it. */
+function daemonProblem(error: unknown, port: number): string {
+  if (!(error instanceof BridgeError)) return `qagent: ${error instanceof Error ? error.message : String(error)}`;
+  switch (error.code) {
+    case 'DAEMON_UNREACHABLE':
+      return 'QAgent daemon is not running. Start it with: qagent start';
+    case 'TIMEOUT':
+      return (
+        'QAgent daemon is running but did not answer in time; the computer may be overloaded. Try again in a minute. ' +
+        `If it still does not answer, end the process that listens on port ${port} and run: qagent start`
+      );
+    case 'CONNECTION_LOST':
+      return 'QAgent daemon closed the connection without an answer. Check it again with: qagent status';
+    default:
+      return error.message;
+  }
+}
+
+async function status(env: NodeJS.ProcessEnv, out: (line: string) => void, timeoutMs: number): Promise<number> {
   const token = readToken(env);
   if (!token) {
     out('No token configured. Run "qagent pair".');
     return 1;
   }
+  const port = controlPortFromEnv(env);
   try {
-    const report = await new ControlClient(controlPortFromEnv(env), token).status();
+    const report = await new ControlClient(port, token, MCP_BRIDGE_DEFAULT_HOST, timeoutMs).status();
     out(JSON.stringify(report, null, 2));
     return 0;
-  } catch {
-    out('QAgent daemon is not running. Start it with: qagent start');
+  } catch (error) {
+    out(daemonProblem(error, port));
     return 1;
   }
 }
 
-async function stop(env: NodeJS.ProcessEnv, out: (line: string) => void): Promise<number> {
+async function stop(env: NodeJS.ProcessEnv, out: (line: string) => void, timeoutMs: number): Promise<number> {
   const token = readToken(env);
   if (!token) {
     out('No token configured; no daemon to stop.');
     return 1;
   }
+  const port = controlPortFromEnv(env);
   try {
-    await new ControlClient(controlPortFromEnv(env), token).shutdown();
+    await new ControlClient(port, token, MCP_BRIDGE_DEFAULT_HOST, timeoutMs).shutdown();
     out('Stop requested.');
     return 0;
-  } catch {
-    out('QAgent daemon is not running.');
+  } catch (error) {
+    out(daemonProblem(error, port));
     return 1;
   }
 }
@@ -137,6 +185,7 @@ export async function runCli(
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
   out = (line: string) => console.log(line),
+  timeoutMs = CLI_TIMEOUT_MS,
 ): Promise<number> {
   const [command = 'help', ...rest] = args;
   const flags = parseFlags(rest);
@@ -150,9 +199,9 @@ export async function runCli(
       case 'pair':
         return pair(flags, env, out);
       case 'status':
-        return await status(env, out);
+        return await status(env, out, timeoutMs);
       case 'stop':
-        return await stop(env, out);
+        return await stop(env, out, timeoutMs);
       case 'help':
       case '--help':
       case '-h':

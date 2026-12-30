@@ -4,6 +4,7 @@ import type {
   HTTPResponse,
   Page as PuppeteerPage,
 } from 'puppeteer-core/internal/puppeteer-core-browser.js';
+import { withTimeout } from './page-script';
 
 const CONSOLE_BUFFER_SIZE = 200;
 const NETWORK_BUFFER_SIZE = 200;
@@ -16,6 +17,7 @@ const MAX_PENDING_REQUESTS = 500;
 const REDACTED_VALUE = 'REDACTED';
 const MAX_STACK_FRAMES = 3;
 const MAX_BODY_LENGTH = 4000;
+const BODY_TIMEOUT_MS = 5000;
 // Header names that always carry credentials, on top of the SENSITIVE_PARAM_PATTERN match.
 const SENSITIVE_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie']);
 const TEXT_MIME_PATTERN = /^text\/|json|xml|javascript|ecmascript|x-www-form-urlencoded|graphql/;
@@ -257,9 +259,13 @@ interface BodySource {
 export async function readBodyText(response: BodySource | null, mimeType: string | null): Promise<string> {
   if (!response) return '(no response yet)';
   if (!isTextMime(mimeType)) return `(body not shown: ${mimeType ?? 'unknown'} content)`;
+  let timedOut = false;
   try {
-    return truncateText(await response.text(), MAX_BODY_LENGTH);
+    // An event stream, or a request cut off by a reload, never delivers its body
+    const text = await withTimeout(response.text(), BODY_TIMEOUT_MS, () => (timedOut = true));
+    return truncateText(text, MAX_BODY_LENGTH);
   } catch {
+    if (timedOut) return '(body not finished: the response is still streaming or was interrupted)';
     return '(body no longer available, e.g. after a navigation or for a redirect)';
   }
 }

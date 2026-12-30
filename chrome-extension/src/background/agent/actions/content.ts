@@ -1,10 +1,12 @@
 import { ActionResult, type AgentContext } from '@src/background/agent/types';
 import { t } from '@extension/i18n';
 import type { z } from 'zod';
+import type { PageState } from '../../browser/views';
 import { Actors, ExecutionState } from '../event/types';
 import { wrapUntrustedContent } from '../messages/utils';
 import { Action } from './action';
-import { actionFailedResult, engineUnsupportedResult } from './shared';
+import { resolveActionSelector } from './element-resolver';
+import { actionErrorResult, actionFailedResult, engineUnsupportedResult } from './shared';
 import { readTextChunk } from '../../browser/text-chunks';
 import { describeTargetSpec } from '../../browser/target-resolver';
 import {
@@ -17,11 +19,49 @@ import {
 
 // ponytail: results stay in memory for the rest of the task and are resent on every step; keep them bounded
 const MAX_MEMORY_CONTENT_CHARS = 10_000;
-const clip = (text: string) =>
-  text.length > MAX_MEMORY_CONTENT_CHARS
-    ? `${text.slice(0, MAX_MEMORY_CONTENT_CHARS)}
-…[truncated ${text.length - MAX_MEMORY_CONTENT_CHARS} chars]`
-    : text;
+
+const ELEMENT_LINE = /^\t*\*?\[(\d+)\]</;
+
+/**
+ * The element list from `startIndex` on, cut before an element so no line is split, with a note on how to go on.
+ * The last part says when the page goes on below: only what is on the screen is read.
+ * Null when the page has no element with that index or a later one.
+ */
+export function formatSnapshot(
+  state: Pick<PageState, 'elementTree' | 'selectorMap'> &
+    Partial<Pick<PageState, 'scrollY' | 'visualViewportHeight' | 'scrollHeight'>>,
+  includeAttributes: string[],
+  { startIndex, maxChars = MAX_MEMORY_CONTENT_CHARS }: { startIndex?: number; maxChars?: number } = {},
+): string | null {
+  const snapshot = state.elementTree.clickableElementsToString(includeAttributes);
+  // Where each element starts: its own line, or the landmark header right above it.
+  const starts: { index: number; offset: number }[] = [];
+  let offset = 0;
+  let headerOffset: number | null = null;
+  for (const line of snapshot.split('\n')) {
+    const match = ELEMENT_LINE.exec(line);
+    if (match) starts.push({ index: Number(match[1]), offset: headerOffset ?? offset });
+    headerOffset = line.trimStart().startsWith('# region:') ? offset : null;
+    offset += line.length + 1;
+  }
+
+  const first = startIndex === undefined ? undefined : starts.find(start => start.index >= startIndex);
+  if (startIndex !== undefined && !first) return null;
+  const from = first?.offset ?? 0;
+  const rest = snapshot.slice(from);
+  if (rest.length <= maxChars) {
+    const { scrollY = 0, visualViewportHeight = 0, scrollHeight = 0 } = state;
+    const below = Math.round(scrollHeight - scrollY - visualViewportHeight);
+    const note = below > 0 ? t('act_snapshot_below', [String(below)]) : '';
+    return [rest && wrapUntrustedContent(rest), note].filter(Boolean).join('\n');
+  }
+
+  const next = starts.findLast(start => start.offset > from && start.offset <= from + maxChars);
+  // A single element or text longer than the limit: there is no boundary to cut at
+  if (!next) return `${wrapUntrustedContent(rest.slice(0, maxChars))}\n…[truncated ${rest.length - maxChars} chars]`;
+  const more = t('act_snapshot_more', [String(next.index), String(state.selectorMap.size)]);
+  return `${wrapUntrustedContent(snapshot.slice(from, next.offset).trimEnd())}\n${more}`;
+}
 
 export function createGetTextAction(context: AgentContext) {
   return new Action(async (input: z.infer<typeof getTextActionSchema.schema>) => {
@@ -32,9 +72,9 @@ export function createGetTextAction(context: AgentContext) {
     if (!input.selector && !page.getTextOf) return engineUnsupportedResult(context);
     let full: string;
     try {
-      full = input.selector
-        ? await page.getTextBySelector(input.selector)
-        : await (page.getTextOf?.(input.target) ?? '');
+      const resolved = input.selector ? await resolveActionSelector(context, page, input.selector) : null;
+      if (resolved && 'error' in resolved) return actionErrorResult(context, resolved.error);
+      full = resolved ? await page.getTextBySelector(resolved.selector) : await (page.getTextOf?.(input.target) ?? '');
     } catch (error) {
       return actionFailedResult(context, error);
     }
@@ -86,10 +126,11 @@ export function createSnapshotAction(context: AgentContext) {
     const intent = input.intent || 'Capture page snapshot';
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
     const browserState = await context.browserContext.getState(context.options.useVision);
-    const rawSnapshot = browserState.elementTree.clickableElementsToString(context.options.includeAttributes);
-    const msg = rawSnapshot ? wrapUntrustedContent(clip(rawSnapshot)) : 'empty page';
+    const startIndex = input.start_index ?? undefined;
+    const snapshot = formatSnapshot(browserState, context.options.includeAttributes, { startIndex });
+    if (snapshot === null) return actionErrorResult(context, t('act_errors_elementNotExist', [String(startIndex)]));
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, 'Snapshot captured');
-    return new ActionResult({ extractedContent: msg, includeInMemory: true });
+    return new ActionResult({ extractedContent: snapshot || 'empty page', includeInMemory: true });
   }, snapshotActionSchema);
 }
 

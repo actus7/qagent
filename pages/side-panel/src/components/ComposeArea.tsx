@@ -10,13 +10,14 @@ import PageContext from './PageContext';
 interface ComposeAreaProps {
   copy: ReturnType<typeof assistantCopy>;
   workspace: AssistantWorkspace;
-  inputEnabled: boolean;
   hasConfiguredModels: boolean | null;
   showStopButton: boolean;
   isRecording: boolean;
   isProcessingSpeech: boolean;
   onSendMessage: (text: string, displayText?: string, attachments?: AssistantAttachment[]) => Promise<boolean>;
   onStopTask: () => void;
+  /** Set while the agent waits for an answer to its question. */
+  onAnswerQuestion?: (answer: string) => boolean;
   onMicToggle: () => void;
   onRegisterInputSetter: (setter: ((text: string) => void) | null) => void;
   /** Set when the open past session can be replayed; the replay runs through the /replay command. */
@@ -30,13 +31,13 @@ interface ComposeAreaProps {
 function ComposeArea({
   copy,
   workspace,
-  inputEnabled,
   hasConfiguredModels,
   showStopButton,
   isRecording,
   isProcessingSpeech,
   onSendMessage,
   onStopTask,
+  onAnswerQuestion,
   onMicToggle,
   onRegisterInputSetter,
   replaySessionId,
@@ -48,7 +49,7 @@ function ComposeArea({
   const chatInputAction = useMemo(
     () =>
       showStopButton
-        ? { type: 'stop' as const, onStopTask }
+        ? { type: 'stop' as const, onStopTask, onAnswer: onAnswerQuestion }
         : replaySessionId
           ? {
               type: 'replay' as const,
@@ -56,7 +57,7 @@ function ComposeArea({
               onReplay: (sessionId: string) => void onSendMessage(`/replay ${sessionId}`),
             }
           : { type: 'send' as const },
-    [showStopButton, replaySessionId, onStopTask, onSendMessage],
+    [showStopButton, replaySessionId, onStopTask, onAnswerQuestion, onSendMessage],
   );
 
   const chatInputVoice = useMemo(
@@ -90,8 +91,8 @@ function ComposeArea({
       <ChatInput
         onSendMessage={onSendMessage}
         voice={chatInputVoice}
-        disabled={!inputEnabled || !hasConfiguredModels}
-        placeholder={copy.composer}
+        disabled={!hasConfiguredModels}
+        placeholder={onAnswerQuestion ? copy.questionPlaceholder : copy.composer}
         footer={<ModelControls copy={copy} workspace={workspace} showStopButton={showStopButton} />}
         action={chatInputAction}
         setContent={onRegisterInputSetter}

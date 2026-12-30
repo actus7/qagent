@@ -8,7 +8,7 @@ import { ScrollArea } from '@src/components/ui/scroll-area';
 interface ChatSession {
   id: string;
   title: string;
-  createdAt: number;
+  updatedAt: number;
 }
 
 interface ChatHistoryListProps {
@@ -26,7 +26,13 @@ const ChatHistoryList: React.FC<ChatHistoryListProps> = ({
 }) => {
   const formatDate = (timestamp: number) => {
     const date = new Date(timestamp);
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return date.toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   };
 
   return (
@@ -40,7 +46,7 @@ const ChatHistoryList: React.FC<ChatHistoryListProps> = ({
             <Card key={session.id} className="group relative cursor-pointer p-3 transition-colors hover:bg-accent">
               <button onClick={() => onSessionSelect(session.id)} className="w-full text-left" type="button">
                 <h3 className="text-sm font-medium text-foreground">{session.title}</h3>
-                <p className="mt-1 text-xs text-muted-foreground">{formatDate(session.createdAt)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{formatDate(session.updatedAt)}</p>
               </button>
 
               {/* Bookmark button - top right */}
@@ -52,7 +58,7 @@ const ChatHistoryList: React.FC<ChatHistoryListProps> = ({
                     e.stopPropagation();
                     onSessionBookmark(session.id);
                   }}
-                  className="absolute top-2 right-2 size-7 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                  className="absolute top-2 right-2 size-7 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                   aria-label={t('chat_history_bookmark')}
                   type="button">
                   <BsBookmark size={14} />
@@ -69,7 +75,7 @@ const ChatHistoryList: React.FC<ChatHistoryListProps> = ({
                     onSessionDelete(session.id);
                   }
                 }}
-                className="absolute right-2 bottom-2 size-7 text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:text-destructive"
+                className="absolute right-2 bottom-2 size-7 text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:text-destructive [@media(hover:none)]:opacity-100"
                 aria-label={t('chat_history_delete')}
                 type="button">
                 <FaTrash size={14} />

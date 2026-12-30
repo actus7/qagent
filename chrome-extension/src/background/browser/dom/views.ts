@@ -2,12 +2,19 @@ import type { CoordinateSet, HashedDomElement, ViewportInfo } from './history/vi
 import { HistoryTreeProcessor } from './history/service';
 import { capTextLength } from '../util';
 import { ariaStateFlags, formatAriaState } from './aria-state';
-import { createLogger } from '@src/background/log';
+import { createLogger, redactSecrets } from '@src/background/log';
 
 const logger = createLogger('dom/views');
 const ATTRIBUTE_MAX_CHARS = 15;
 const HREF_MAX_CHARS = 60;
 const ELEMENT_TEXT_MAX_CHARS = 120;
+
+/** Cut to length. Secrets are masked first: half of a key no longer looks like one. */
+const shorten = (text: string, maxChars: number) =>
+  text.length > maxChars ? capTextLength(redactSecrets(text), maxChars) : text;
+
+// Fixed length, so the mask does not tell how long the password is
+const PASSWORD_MASK = '••••••••';
 
 export const DEFAULT_INCLUDE_ATTRIBUTES = [
   'title',
@@ -263,10 +270,14 @@ export class DOMElementNode extends DOMBaseNode {
 
           if (includeAttributes) {
             const attributesToInclude: Record<string, string> = {};
+            const isPassword = node.tagName === 'input' && node.attributes.type?.toLowerCase() === 'password';
+            // Masked in every attribute: a page may copy the typed password into another one
+            const password = isPassword ? node.attributes.value?.trim() : undefined;
 
             for (const [key, value] of Object.entries(node.attributes)) {
-              if (includeAttributes.includes(key) && String(value).trim() !== '') {
-                attributesToInclude[key] = String(value).trim();
+              const trimmed = String(value).trim();
+              if (includeAttributes.includes(key) && trimmed !== '') {
+                attributesToInclude[key] = trimmed === password ? PASSWORD_MASK : trimmed;
               }
             }
 
@@ -323,8 +334,7 @@ export class DOMElementNode extends DOMBaseNode {
               attributesHtmlStr = Object.entries(attributesToInclude)
                 // links need more room, or every href on a page looks the same
                 .map(
-                  ([key, value]) =>
-                    `${key}=${capTextLength(value, key === 'href' ? HREF_MAX_CHARS : ATTRIBUTE_MAX_CHARS)}`,
+                  ([key, value]) => `${key}=${shorten(value, key === 'href' ? HREF_MAX_CHARS : ATTRIBUTE_MAX_CHARS)}`,
                 )
                 .join(' ');
             }
@@ -347,7 +357,7 @@ export class DOMElementNode extends DOMBaseNode {
           if (text) {
             // Add space before >text only if there were NO attributes added before
             // One line per element: a clickable card can hold a whole paragraph, so its text is collapsed and capped
-            const trimmedText = capTextLength(text.replace(/\s+/g, ' ').trim(), ELEMENT_TEXT_MAX_CHARS);
+            const trimmedText = shorten(text.replace(/\s+/g, ' ').trim(), ELEMENT_TEXT_MAX_CHARS);
             if (!attributesHtmlStr) {
               line += ' ';
             }

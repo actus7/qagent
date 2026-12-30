@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('webextension-polyfill', () => ({}));
+vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 import BrowserContext from '../context';
 import ScopedBrowserContext from '../scoped-context';
 import type { BrowserPageLike } from '../types';
@@ -32,8 +33,8 @@ describe('native task tab scope', () => {
     const closeTab = vi.spyOn(BrowserContext.prototype, 'closeTab');
     const context = new ScopedBrowserContext({});
     context.setAllowedTabs([1]);
-    await expect(context.switchTab(2)).rejects.toThrow('incluída');
-    await expect(context.closeTab(2)).rejects.toThrow('incluída');
+    await expect(context.switchTab(2)).rejects.toThrow('act_errors_tabNotInTask');
+    await expect(context.closeTab(2)).rejects.toThrow('act_errors_tabNotInTask');
     expect(switchTab).not.toHaveBeenCalled();
     expect(closeTab).not.toHaveBeenCalled();
   });
@@ -57,6 +58,31 @@ describe('native task tab scope', () => {
     onTarget({ sourceTabId: 3, tabId: 4 });
 
     expect([...(await context.getAllTabIds())]).toEqual([1, 2]);
+  });
+
+  it('waits for a tab that was just opened to have an address before it switches there', async () => {
+    const switchTab = vi.spyOn(BrowserContext.prototype, 'switchTab').mockResolvedValue({} as BrowserPageLike);
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 4, url: '', pendingUrl: 'https://new.example.com' })
+      .mockResolvedValue({ id: 4, url: 'https://new.example.com' });
+    vi.stubGlobal('chrome', { tabs: { get } });
+    const context = new ScopedBrowserContext({});
+    context.setAllowedTabs([4]);
+
+    await context.switchTab(4);
+
+    expect(switchTab).toHaveBeenCalledWith(4);
+  });
+
+  it('refuses a blank popup at once', async () => {
+    const get = vi.fn(async () => ({ id: 4, url: 'about:blank' }));
+    vi.stubGlobal('chrome', { tabs: { get } });
+    const context = new ScopedBrowserContext({});
+    context.setAllowedTabs([4]);
+
+    await expect(context.switchTab(4)).rejects.toThrow('act_errors_tabNotAutomatable');
+    expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('does not attach a debugger or open a replacement tab during cleanup', async () => {

@@ -11,7 +11,8 @@ import {
 import { t } from '@extension/i18n';
 import { FiX } from 'react-icons/fi';
 import { Button } from '@extension/ui';
-import { Card } from '@src/components/ui/card';
+import { Modal } from '@src/components/ui/modal';
+import { openOptions } from '@src/lib/open-options';
 
 interface ScheduleDialogProps {
   initialPrompt: string;
@@ -87,131 +88,126 @@ export default function ScheduleDialog({
   };
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs">
-      <Card className="max-h-[90%] w-[92%] max-w-sm space-y-3 overflow-y-auto border-border bg-background p-4 shadow-lg">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{t('chat_schedule_title')}</h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="size-8"
-            aria-label={t('chat_schedule_cancel')}>
-            <FiX className="size-5" />
-          </Button>
-        </div>
+    <Modal labelledBy="schedule-dialog-title" onClose={onClose} className="space-y-3 p-4">
+      <div className="flex items-center justify-between">
+        <h2 id="schedule-dialog-title" className="text-lg font-semibold">
+          {t('chat_schedule_title')}
+        </h2>
+        <Button variant="ghost" size="icon" onClick={onClose} className="size-8" aria-label={t('chat_schedule_cancel')}>
+          <FiX className="size-5" />
+        </Button>
+      </div>
 
+      <div className="space-y-1">
+        <label htmlFor="schedule-dialog-prompt" className="text-xs font-medium">
+          {t('options_schedule_field_prompt')}
+        </label>
+        <textarea
+          id="schedule-dialog-prompt"
+          rows={3}
+          maxLength={SCHEDULE_PROMPT_MAX_LENGTH}
+          value={draft.prompt}
+          onChange={e => update('prompt', e.target.value)}
+          className={INPUT_CLASS}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
-          <label htmlFor="schedule-dialog-prompt" className="text-xs font-medium">
-            {t('options_schedule_field_prompt')}
+          <label htmlFor="schedule-dialog-mode" className="text-xs font-medium">
+            {t('options_schedule_field_mode')}
           </label>
-          <textarea
-            id="schedule-dialog-prompt"
-            rows={3}
-            maxLength={SCHEDULE_PROMPT_MAX_LENGTH}
-            value={draft.prompt}
-            onChange={e => update('prompt', e.target.value)}
-            className={INPUT_CLASS}
-          />
+          <select
+            id="schedule-dialog-mode"
+            value={draft.mode}
+            onChange={e => update('mode', e.target.value as ScheduleMode)}
+            className={INPUT_CLASS}>
+            {MODES.map(mode => (
+              <option key={mode} value={mode}>
+                {t(`options_schedule_mode_${mode}`)}
+              </option>
+            ))}
+          </select>
         </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label htmlFor="schedule-dialog-mode" className="text-xs font-medium">
-              {t('options_schedule_field_mode')}
-            </label>
-            <select
-              id="schedule-dialog-mode"
-              value={draft.mode}
-              onChange={e => update('mode', e.target.value as ScheduleMode)}
-              className={INPUT_CLASS}>
-              {MODES.map(mode => (
-                <option key={mode} value={mode}>
-                  {t(`options_schedule_mode_${mode}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="schedule-dialog-frequency" className="text-xs font-medium">
-              {t('options_schedule_field_frequency')}
-            </label>
-            <select
-              id="schedule-dialog-frequency"
-              value={draft.frequency}
-              onChange={e => update('frequency', e.target.value === 'once' ? 'once' : 'daily')}
-              className={INPUT_CLASS}>
-              <option value="daily">{t('options_schedule_freq_daily')}</option>
-              <option value="once">{t('options_schedule_freq_once')}</option>
-            </select>
-          </div>
-        </div>
-
         <div className="space-y-1">
-          <label htmlFor="schedule-dialog-url" className="text-xs font-medium">
-            {t('options_schedule_field_startUrl')}
+          <label htmlFor="schedule-dialog-frequency" className="text-xs font-medium">
+            {t('options_schedule_field_frequency')}
           </label>
-          <input
-            id="schedule-dialog-url"
-            type="url"
-            value={draft.startUrl}
-            onChange={e => update('startUrl', e.target.value)}
-            className={INPUT_CLASS}
-          />
+          <select
+            id="schedule-dialog-frequency"
+            value={draft.frequency}
+            onChange={e => update('frequency', e.target.value === 'once' ? 'once' : 'daily')}
+            className={INPUT_CLASS}>
+            <option value="daily">{t('options_schedule_freq_daily')}</option>
+            <option value="once">{t('options_schedule_freq_once')}</option>
+          </select>
         </div>
+      </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          {draft.frequency === 'once' ? (
-            <div className="space-y-1">
-              <label htmlFor="schedule-dialog-date" className="text-xs font-medium">
-                {t('options_schedule_field_date')}
-              </label>
-              <input
-                id="schedule-dialog-date"
-                type="date"
-                value={draft.date}
-                onChange={e => update('date', e.target.value)}
-                className={INPUT_CLASS}
-              />
-            </div>
-          ) : null}
+      <div className="space-y-1">
+        <label htmlFor="schedule-dialog-url" className="text-xs font-medium">
+          {t('options_schedule_field_startUrl')}
+        </label>
+        <input
+          id="schedule-dialog-url"
+          type="url"
+          value={draft.startUrl}
+          onChange={e => update('startUrl', e.target.value)}
+          className={INPUT_CLASS}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        {draft.frequency === 'once' ? (
           <div className="space-y-1">
-            <label htmlFor="schedule-dialog-time" className="text-xs font-medium">
-              {t('options_schedule_field_time')}
+            <label htmlFor="schedule-dialog-date" className="text-xs font-medium">
+              {t('options_schedule_field_date')}
             </label>
             <input
-              id="schedule-dialog-time"
-              type="time"
-              value={draft.time}
-              onChange={e => update('time', e.target.value)}
+              id="schedule-dialog-date"
+              type="date"
+              value={draft.date}
+              onChange={e => update('date', e.target.value)}
               className={INPUT_CLASS}
             />
           </div>
-        </div>
-
-        <p className="text-xs text-muted-foreground">{t('chat_schedule_moreInOptions')}</p>
-        <button
-          type="button"
-          onClick={() => void chrome.runtime.openOptionsPage()}
-          className="text-xs text-primary underline-offset-2 hover:underline">
-          {t('chat_schedule_openOptions')}
-        </button>
-
-        {error ? (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
         ) : null}
-
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            {t('chat_schedule_cancel')}
-          </Button>
-          <Button size="sm" disabled={saving} onClick={() => void handleSave()}>
-            {t('chat_schedule_save')}
-          </Button>
+        <div className="space-y-1">
+          <label htmlFor="schedule-dialog-time" className="text-xs font-medium">
+            {t('options_schedule_field_time')}
+          </label>
+          <input
+            id="schedule-dialog-time"
+            type="time"
+            value={draft.time}
+            onChange={e => update('time', e.target.value)}
+            className={INPUT_CLASS}
+          />
         </div>
-      </Card>
-    </div>
+      </div>
+
+      <p className="text-xs text-muted-foreground">{t('chat_schedule_moreInOptions')}</p>
+      <button
+        type="button"
+        onClick={() => void openOptions('schedules')}
+        className="text-xs text-primary underline-offset-2 hover:underline">
+        {t('chat_schedule_openOptions')}
+      </button>
+
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          {t('chat_schedule_cancel')}
+        </Button>
+        <Button size="sm" disabled={saving} onClick={() => void handleSave()}>
+          {t('chat_schedule_save')}
+        </Button>
+      </div>
+    </Modal>
   );
 }

@@ -62,3 +62,65 @@ describe('QAgentMcpBridge request timeout', () => {
     await new Promise(resolve => setTimeout(resolve, 40));
   });
 });
+
+describe('QAgentMcpBridge without the extension', () => {
+  /** Attaches a fake extension socket that answers every request with its method name. */
+  function attach(bridge: QAgentMcpBridge): void {
+    const internals = bridge as unknown as {
+      adoptSocket(socket: unknown): void;
+      settle(frame: unknown): void;
+    };
+    internals.adoptSocket({
+      readyState: 1,
+      close: () => {},
+      send: (raw: string) => {
+        const { id, method } = JSON.parse(raw) as { id: string; method: string };
+        setImmediate(() => internals.settle({ type: 'response', id, ok: true, result: method }));
+      },
+    });
+  }
+
+  it('holds an action for an extension that is about to reconnect', async () => {
+    const bridge = new QAgentMcpBridge({ token: TOKEN, port: 0, extensionWaitMs: 1000 });
+    const pending = ['run_action', 'run_task', 'list_tabs'].map(method =>
+      bridge.request(method as 'run_action', { action: 'click' }),
+    );
+    setTimeout(() => attach(bridge), 30);
+
+    assert.deepEqual(await Promise.all(pending), ['run_action', 'run_task', 'list_tabs']);
+  });
+
+  it('refuses list_actions and get_status at once, and an action after the wait', async () => {
+    const bridge = new QAgentMcpBridge({ token: TOKEN, port: 0, extensionWaitMs: 100 });
+    const startedAt = Date.now();
+    await assert.rejects(bridge.request('list_actions', {}), { code: 'EXTENSION_NOT_CONNECTED' });
+    await assert.rejects(bridge.request('get_status', {}), { code: 'EXTENSION_NOT_CONNECTED' });
+    assert.ok(Date.now() - startedAt < 80);
+    await assert.rejects(bridge.request('run_action', {}), { code: 'EXTENSION_NOT_CONNECTED' });
+    assert.ok(Date.now() - startedAt >= 90);
+  });
+
+  it('warns that an action may have run when the extension goes away in the middle of it', async () => {
+    const bridge = new QAgentMcpBridge({ token: TOKEN, port: 0 });
+    (bridge as unknown as { adoptSocket(socket: unknown): void }).adoptSocket({
+      readyState: 1,
+      close: () => {},
+      send: () => {},
+    });
+    const pending = bridge.request('run_action', { action: 'click' });
+    const rejected = assert.rejects(pending, /^Error: EXTENSION_REPLACED: .*may already have run.*page_snapshot/);
+    attach(bridge);
+    await rejected;
+  });
+
+  it('changes the connection time only when an extension connects', async () => {
+    const bridge = new QAgentMcpBridge({ token: TOKEN, port: 0 });
+    assert.equal(bridge.extensionConnectedSince(), null);
+    attach(bridge);
+    const first = bridge.extensionConnectedSince();
+    assert.equal(bridge.extensionConnectedSince(), first);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    attach(bridge);
+    assert.notEqual(bridge.extensionConnectedSince(), first);
+  });
+});

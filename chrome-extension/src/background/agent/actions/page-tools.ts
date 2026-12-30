@@ -2,6 +2,7 @@ import { ActionResult, type AgentContext } from '@src/background/agent/types';
 import { t } from '@extension/i18n';
 import type { z } from 'zod';
 import { formatPageInfo } from '../../browser/page-info';
+import { parseSelectorIndex } from '../../browser/page-state';
 import { formatProgressReport, rankProgressSignals } from '../../browser/progress';
 import { describeTargetSpec, type TargetSpec } from '../../browser/target-resolver';
 import { Actors, ExecutionState } from '../event/types';
@@ -16,8 +17,6 @@ import {
   switchFrameActionSchema,
   waitForElementActionSchema,
 } from './schemas';
-
-const REF_PATTERN = /^@e\d+$/i;
 
 export function createPageInfoAction(context: AgentContext) {
   return new Action(async (input: z.infer<typeof pageInfoActionSchema.schema>) => {
@@ -61,7 +60,7 @@ export function createFindProgressAction(context: AgentContext) {
 export function createWaitForElementAction(context: AgentContext) {
   return new Action(async (input: z.infer<typeof waitForElementActionSchema.schema>) => {
     // Refs come from one snapshot and go stale on any change, so a wait needs a CSS selector or a target.
-    if (input.selector && REF_PATTERN.test(input.selector.trim())) {
+    if (input.selector && parseSelectorIndex(input.selector) !== null) {
       return actionFailedResult(context, new Error('wait_for_element needs a CSS selector or a target, not a @e ref'));
     }
     const spec: TargetSpec | null = input.target ?? (input.selector ? { selector: input.selector } : null);

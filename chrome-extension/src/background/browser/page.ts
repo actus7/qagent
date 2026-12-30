@@ -62,11 +62,14 @@ import {
   clickWithFallback,
   type DropdownOption,
   easedClick,
+  isPasswordField,
   locateElementInPage,
   queryElementBySelectorOnPage,
+  readElementText,
   readSelectOptions,
   scrollToTextOnPage,
   selectOptionByText,
+  withOverlayInert,
 } from './page-elements';
 import {
   collectTargetCandidates,
@@ -426,13 +429,13 @@ ${wrapUntrustedContent(dialog.message())}`,
     return this._cachedState;
   }
 
-  async getState(useVision = false, cacheClickableElementsHashes = false): Promise<PageState> {
+  async getState(useVision = false, cacheClickableElementsHashes = false, settle = true): Promise<PageState> {
     if (!this._validWebPage) {
       // return the initial state
       return build_initial_state(this._tabId);
     }
     // Actions that already waited for the page (typing, keys, navigation) just did; waiting again costs >= 0.25 s
-    if (Date.now() - this._lastLoadWaitAt > RECENT_LOAD_WAIT_MS) await this.waitForPageAndFramesLoad();
+    if (settle && Date.now() - this._lastLoadWaitAt > RECENT_LOAD_WAIT_MS) await this.waitForPageAndFramesLoad();
     const updatedState = await this._updateState(useVision);
 
     // Find out which elements are new
@@ -1052,7 +1055,7 @@ ${wrapUntrustedContent(dialog.message())}`,
 
     await this._scrollIntoViewIfNeeded(element);
     await this._showAgentPointer(element);
-    await clickWithFallback(element, `Failed to click selector "${selector}"`);
+    await clickWithFallback(this._requirePuppeteerPage(), element, `Failed to click selector "${selector}"`);
   }
 
   async inputTextBySelector(
@@ -1060,13 +1063,13 @@ ${wrapUntrustedContent(dialog.message())}`,
     selector: string,
     text: string,
     options: InputTextBySelectorOptions = {},
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { clearBeforeTyping = true } = options;
     const domElement = this.getDomElementBySelector(selector);
 
     if (domElement && clearBeforeTyping) {
       await this.inputTextElementNode(useVision, domElement, text);
-      return;
+      return domElement.attributes.type?.toLowerCase() === 'password';
     }
 
     const element = domElement ? await this.locateElement(domElement) : await this.getElementBySelector(selector);
@@ -1074,10 +1077,12 @@ ${wrapUntrustedContent(dialog.message())}`,
       throw new Error(`Element not found for selector: ${selector}`);
     }
 
+    const isPassword = await element.evaluate(isPasswordField);
     await this._showAgentPointer(element);
     await typeIntoSelectorElement(element, selector, text, clearBeforeTyping);
 
     await this.waitForPageAndFramesLoad();
+    return isPassword;
   }
 
   /** Resolves a readable target ({selector, text, role, nth}) to a live element in the current root. */
@@ -1129,8 +1134,9 @@ ${wrapUntrustedContent(dialog.message())}`,
     return hit;
   }
 
-  async inputTextByTarget(spec: TargetSpec, text: string, clearBeforeTyping: boolean): Promise<void> {
+  async inputTextByTarget(spec: TargetSpec, text: string, clearBeforeTyping: boolean): Promise<boolean> {
     const element = await this.resolveTargetHandle(spec);
+    const isPassword = await element.evaluate(isPasswordField);
     await this._showAgentPointer(element);
     if (clearBeforeTyping) {
       await typeIntoElementNode(element, text);
@@ -1138,6 +1144,7 @@ ${wrapUntrustedContent(dialog.message())}`,
       await typeIntoSelectorElement(element, describeTargetSpec(spec), text, false);
     }
     await this.waitForPageAndFramesLoad();
+    return isPassword;
   }
 
   /** Visible text of a readable target, or of the whole document when no target is given. */
@@ -1146,13 +1153,7 @@ ${wrapUntrustedContent(dialog.message())}`,
       return this._root().evaluate(() => document.body?.innerText ?? '');
     }
     const element = await this.resolveTargetHandle(target);
-    return element.evaluate(el => {
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        return el.value ?? '';
-      }
-      const asHTMLElement = el as HTMLElement;
-      return (asHTMLElement.innerText || el.textContent || '').trim();
-    });
+    return element.evaluate(readElementText);
   }
 
   /** Waits until the target reaches `state`. Polls the page; throws when the timeout passes first. */
@@ -1240,11 +1241,8 @@ ${wrapUntrustedContent(dialog.message())}`,
   }
 
   private async _clickHandle(element: ElementHandle, errorPrefix: string): Promise<void> {
-    if (this._config.smoothClicks) {
-      await easedClick(this._requirePuppeteerPage(), element, errorPrefix);
-      return;
-    }
-    await clickWithFallback(element, errorPrefix);
+    const click = this._config.smoothClicks ? easedClick : clickWithFallback;
+    await click(this._requirePuppeteerPage(), element, errorPrefix);
   }
 
   async scrollByDirection(direction: 'up' | 'down' | 'left' | 'right', pixels: number): Promise<void> {
@@ -1310,13 +1308,7 @@ ${wrapUntrustedContent(dialog.message())}`,
       throw new Error(`Element not found for selector: ${selector}`);
     }
 
-    return await element.evaluate(el => {
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        return el.value ?? '';
-      }
-      const asHTMLElement = el as HTMLElement;
-      return (asHTMLElement.innerText || el.textContent || '').trim();
-    });
+    return element.evaluate(readElementText);
   }
 
   isFileUploader(elementNode: DOMElementNode, maxDepth = 3, currentDepth = 0): boolean {
@@ -1377,7 +1369,11 @@ ${wrapUntrustedContent(dialog.message())}`,
     const page = this._puppeteerPage;
     if (!page || capMs <= 0) return;
     try {
-      await withTimeout(page.evaluate(waitForDomQuietInPage, DOM_QUIET_MS, capMs), capMs + DOM_QUIET_PROBE_SLACK_MS, () => {});
+      await withTimeout(
+        page.evaluate(waitForDomQuietInPage, DOM_QUIET_MS, capMs),
+        capMs + DOM_QUIET_PROBE_SLACK_MS,
+        () => {},
+      );
     } catch {
       // A navigating or closed page has no DOM to watch; the network wait already covered it.
     }
@@ -1493,7 +1489,9 @@ ${wrapUntrustedContent(dialog.message())}`,
     await showAgentPointer(this._tabId, point.x, point.y);
     try {
       for (const key of options.modifiers) await page.keyboard.down(key);
-      await page.mouse.click(point.x, point.y, { button: options.button, count: options.clickCount });
+      await withOverlayInert(page, () =>
+        page.mouse.click(point.x, point.y, { button: options.button, count: options.clickCount }),
+      );
     } finally {
       for (const key of [...options.modifiers].reverse()) {
         await page.keyboard.up(key).catch(() => {});
@@ -1510,13 +1508,15 @@ ${wrapUntrustedContent(dialog.message())}`,
   async dragBetween(from: Point, to: Point, steps: number): Promise<void> {
     const page = this._requirePuppeteerPage();
     await showAgentPointer(this._tabId, from.x, from.y);
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    try {
-      await page.mouse.move(to.x, to.y, { steps });
-    } finally {
-      await page.mouse.up();
-    }
+    await withOverlayInert(page, async () => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      try {
+        await page.mouse.move(to.x, to.y, { steps });
+      } finally {
+        await page.mouse.up();
+      }
+    });
   }
 
   /**

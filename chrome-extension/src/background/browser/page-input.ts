@@ -4,6 +4,20 @@ import { scrollIntoViewIfNeeded, waitForElementStability } from './page-scroll';
 
 const logger = createLogger('Page');
 
+// Codes, dates and card numbers split over several inputs have at most this many characters per input
+const SPLIT_FIELD_MAX_LENGTH = 6;
+const SPLIT_FIELD_KEY_DELAY_MS = 50;
+
+/**
+ * Types key by key without pausing. The exception is a short field the text does not fit in: the page moves the focus
+ * on to the next input, often a frame later, and keys sent before that are lost.
+ */
+async function typeKeys(element: ElementHandle, text: string): Promise<void> {
+  const maxLength = await element.evaluate(el => (el instanceof HTMLInputElement ? el.maxLength : -1));
+  const isSplit = maxLength > 0 && maxLength <= SPLIT_FIELD_MAX_LENGTH && text.length > maxLength;
+  await element.type(text, { delay: isSplit ? SPLIT_FIELD_KEY_DELAY_MS : 0 });
+}
+
 /**
  * Prepares an element (waits for stability and scrolls it into view), then fills it with text.
  * Inputs and textareas are cleared through the native setter and typed into key by key, so controlled
@@ -41,8 +55,7 @@ export async function typeIntoElementNode(element: ElementHandle, text: string):
         el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward', data: null }));
       }
     });
-    // Type the text with a small delay between keypresses
-    await element.type(text, { delay: 50 });
+    await typeKeys(element, text);
     await element.evaluate(el => el.dispatchEvent(new Event('change', { bubbles: true })));
     return;
   }
@@ -111,7 +124,7 @@ export async function typeIntoSelectorElement(
   }
 
   try {
-    await element.type(text, { delay: 50 });
+    await typeKeys(element, text);
   } catch (error) {
     await element.evaluate(
       (el, payload) => {

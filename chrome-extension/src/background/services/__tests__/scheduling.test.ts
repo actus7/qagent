@@ -133,10 +133,10 @@ describe('schedule alarms', () => {
 
 describe('outcomeForState', () => {
   it('maps terminal states to run outcomes', () => {
-    expect(outcomeForState(ExecutionState.TASK_OK).outcome).toBe('completed');
-    expect(outcomeForState(ExecutionState.TASK_FAIL).outcome).toBe('failed');
-    expect(outcomeForState(ExecutionState.TASK_PAUSE).outcome).toBe('cancelled');
-    expect(outcomeForState(null).outcome).toBe('cancelled');
+    expect(outcomeForState(ExecutionState.TASK_OK)).toBe('completed');
+    expect(outcomeForState(ExecutionState.TASK_FAIL)).toBe('failed');
+    expect(outcomeForState(ExecutionState.TASK_PAUSE)).toBe('cancelled');
+    expect(outcomeForState(null)).toBe('cancelled');
   });
 });
 
@@ -158,7 +158,7 @@ describe('runScheduledTaskWith', () => {
       openStartTab: async () => 7,
       startTask: async command => {
         started.push(command);
-        return ExecutionState.TASK_OK;
+        return { state: ExecutionState.TASK_OK, details: 'The answer' };
       },
       syncAlarms: async () => {},
       now: () => local(2026, 3, 10, 9, 1),
@@ -175,7 +175,7 @@ describe('runScheduledTaskWith', () => {
     const saveTask = deps.saveTask;
     deps.startTask = async () => {
       deleted = true;
-      return ExecutionState.TASK_OK;
+      return { state: ExecutionState.TASK_OK, details: 'The answer' };
     };
     deps.getTask = async id => (deleted ? undefined : getTask(id));
     deps.saveTask = async next => {
@@ -203,6 +203,25 @@ describe('runScheduledTaskWith', () => {
     ]);
     expect(runs).toEqual([expect.objectContaining({ outcome: 'completed', sessionId: 'session-1' })]);
     expect(current()?.nextRunAt).toBe(local(2026, 3, 11, 9));
+  });
+
+  it.each([
+    { state: ExecutionState.TASK_FAIL, outcome: 'failed', detail: 'The provider refused the API key.' },
+    { state: ExecutionState.TASK_CANCEL, outcome: 'cancelled', detail: 'Task interrupted.' },
+  ])('records why a run ended as $outcome', async ({ state, outcome, detail }) => {
+    const { deps, runs } = fakeDeps(task, { startTask: async () => ({ state, details: detail }) });
+
+    await runScheduledTaskWith('t1', deps);
+
+    expect(runs).toEqual([expect.objectContaining({ outcome, detail })]);
+  });
+
+  it('leaves the detail of a completed run empty, since the outcome already says it', async () => {
+    const { deps, runs } = fakeDeps(task);
+
+    await runScheduledTaskWith('t1', deps);
+
+    expect(runs).toEqual([expect.objectContaining({ outcome: 'completed', detail: '' })]);
   });
 
   it('records a skipped run without starting a task when another task is busy', async () => {

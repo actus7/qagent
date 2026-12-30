@@ -32,6 +32,7 @@ import { useTaskRunState } from './hooks/useTaskRunState';
 import { useTaskSubmission } from './hooks/useTaskSubmission';
 import { useVoiceInput } from './hooks/useVoiceInput';
 import { assistantCopy } from './lib/assistant-copy';
+import { openOptions } from './lib/open-options';
 import { requestTabCapture } from './lib/tab-capture';
 import { toAgentEvent } from './lib/sidepanel-events';
 import { ExecutionState, type AgentEvent } from './types/event';
@@ -43,7 +44,7 @@ import type {
   SidePanelResponseMessage,
 } from './types/port';
 
-const openOptionsPage = () => chrome.runtime.openOptionsPage();
+const openModelSettings = () => void openOptions('models');
 
 const SidePanel = () => {
   const isAgentBrowserEngine = import.meta.env.VITE_BROWSER_ENGINE === 'agent-browser';
@@ -96,6 +97,8 @@ const SidePanel = () => {
   const { lastEvent, setLastEvent, isPaused, setIsPaused, isStopping, takeover, setTakeover, question, setQuestion } =
     runState;
   const isTaskRunningRef = useRef(false);
+  // Set while a sent message waits for its mode: no task exists yet, so Stop ends the wait instead of a task.
+  const cancelPendingRef = useRef<(() => void) | null>(null);
   // Stream id of the plan-mode answer produced by the current run, used for "Execute this plan"
   const [planStreamId, setPlanStreamId] = useState<string | null>(null);
   const modeRef = useRef(workspace.mode);
@@ -217,7 +220,8 @@ const SidePanel = () => {
   // Remembers which streamed answer came from a plan-mode run; stable identity so the port listener never goes stale
   const handleAssistantMessage = useCallback(
     (message: SidePanelResponseMessage) => {
-      if (message.type === 'assistant_delta' && modeRef.current === 'plan') {
+      const isOwnAnswer = message.type === 'assistant_delta' && message.taskId === sessionIdRef.current;
+      if (isOwnAnswer && modeRef.current === 'plan') {
         setPlanStreamId(message.streamId);
       }
       onAssistantMessage(message);
@@ -231,6 +235,7 @@ const SidePanel = () => {
     toAgentEvent,
     chatDebugModeRef,
     isTaskRunningRef,
+    cancelPendingRef,
     setInputEnabled,
     setShowStopButton,
     setIsProcessingSpeech,
@@ -291,6 +296,7 @@ const SidePanel = () => {
     copy,
     connection,
     sessionIdRef,
+    cancelPendingRef,
     appendMessage,
     handleCommand,
     runState,
@@ -382,19 +388,19 @@ const SidePanel = () => {
   };
 
   // The answer goes to the waiting ask_user action and is added to the chat as the user's message.
-  const handleAnswerQuestion = (answer: string) => {
-    if (!sendCommand({ type: 'answer_question', text: answer })) return;
+  const handleAnswerQuestion = useStableCallback((answer: string) => {
+    if (!sendCommand({ type: 'answer_question', text: answer })) return false;
     setQuestion(null);
     void appendMessage({ actor: Actors.USER, content: answer, timestamp: Date.now() }, sessionIdRef.current);
-  };
+    return true;
+  });
 
   const handleSuggestion = useStableCallback((_mode: AssistantMode, prompt: string) => {
     setInputText(prompt);
   });
 
   const handleExecutePlan = useStableCallback((planAnswer: string) => {
-    workspace.setMode('act');
-    setInputText(copy.executePlan + ':\n\n' + planAnswer);
+    void sendComposerMessage(copy.executePlan + ':\n\n' + planAnswer, copy.executePlan, [], 'act');
   });
 
   // Cleanup on unmount
@@ -433,68 +439,70 @@ const SidePanel = () => {
       ) : null}
       {/* Stays mounted while history is shown: unmounting the composer dropped its draft, attachments and prefill */}
       <div className={showHistory ? 'hidden' : 'contents'}>
-          <WorkflowRecordControl sendMessage={sendMessage} ensureConnection={ensureConnection} />
-          {isAgentBrowserEngine && hasConfiguredModels ? (
-            <BrowserPreview
-              frame={browserFrame}
-              status={browserStatus}
-              sessionId={currentSessionId}
-              disabled={!inputEnabled}
-              onInput={handleBrowserInput}
-            />
-          ) : null}
-          <ConversationArea
-            copy={copy}
-            isCheckingConfig={hasConfiguredModels === null}
-            planStreamId={planAnswerStreamId}
-            onExecutePlan={handleExecutePlan}
-            onContinue={handleContinue}
-            welcome={
-              <WelcomeScreen
-                copy={copy}
-                hasConfiguredModels={hasConfiguredModels === true}
-                favoritePrompts={favoritePrompts}
-                bookmarkHandlers={bookmarkHandlers}
-                onSuggestionSelect={handleSuggestion}
-                onOpenOptions={openOptionsPage}
-              />
-            }
+        <WorkflowRecordControl sendMessage={sendMessage} ensureConnection={ensureConnection} />
+        {isAgentBrowserEngine && hasConfiguredModels ? (
+          <BrowserPreview
+            frame={browserFrame}
+            status={browserStatus}
+            sessionId={currentSessionId}
+            disabled={!inputEnabled}
+            onInput={handleBrowserInput}
           />
-          {showStopButton && takeover ? (
-            <TakeoverBanner copy={copy} takeover={takeover} onReturnToAgent={handleReturnToAgent} />
-          ) : null}
-          {showStopButton && question ? (
-            <QuestionBanner copy={copy} question={question} onAnswer={handleAnswerQuestion} />
-          ) : null}
-          {showStopButton ? (
-            <TaskStatusBar
+        ) : null}
+        <ConversationArea
+          copy={copy}
+          isCheckingConfig={hasConfiguredModels === null}
+          isTaskRunning={showStopButton}
+          planStreamId={planAnswerStreamId}
+          onExecutePlan={handleExecutePlan}
+          onContinue={handleContinue}
+          welcome={
+            <WelcomeScreen
               copy={copy}
-              mode={workspace.mode}
-              isPaused={isPaused}
-              isStopping={isStopping}
-              lastEvent={lastEvent}
-              onTogglePause={handleTogglePause}
-              onTakeOver={handleTakeOver}
+              hasConfiguredModels={hasConfiguredModels === true}
+              favoritePrompts={favoritePrompts}
+              bookmarkHandlers={bookmarkHandlers}
+              onSuggestionSelect={handleSuggestion}
+              onOpenOptions={openModelSettings}
             />
-          ) : null}
-          <ComposeArea
+          }
+        />
+        {showStopButton && takeover ? (
+          <TakeoverBanner copy={copy} takeover={takeover} onReturnToAgent={handleReturnToAgent} />
+        ) : null}
+        {showStopButton && question ? (
+          <QuestionBanner copy={copy} question={question} onAnswer={handleAnswerQuestion} />
+        ) : null}
+        {showStopButton ? (
+          <TaskStatusBar
             copy={copy}
-            workspace={workspace}
-            inputEnabled={inputEnabled}
-            hasConfiguredModels={hasConfiguredModels}
-            showStopButton={showStopButton}
-            isRecording={isRecording}
-            isProcessingSpeech={isProcessingSpeech}
-            onSendMessage={sendComposerMessage}
-            savedPrompts={favoritePrompts}
-            onNewChat={handleNewChat}
-            onCaptureScreenshot={handleCaptureScreenshot}
-            onSchedule={handleSchedule}
-            onStopTask={stopComposerTask}
-            onMicToggle={stableMicClick}
-            onRegisterInputSetter={registerInputSetter}
-            replaySessionId={replaySessionId}
+            mode={workspace.mode}
+            canPause={workspace.mode === 'act' && runState.canPause}
+            isPaused={isPaused}
+            isStopping={isStopping}
+            lastEvent={lastEvent}
+            onTogglePause={handleTogglePause}
+            onTakeOver={handleTakeOver}
           />
+        ) : null}
+        <ComposeArea
+          copy={copy}
+          workspace={workspace}
+          hasConfiguredModels={hasConfiguredModels}
+          showStopButton={showStopButton}
+          isRecording={isRecording}
+          isProcessingSpeech={isProcessingSpeech}
+          onSendMessage={sendComposerMessage}
+          savedPrompts={favoritePrompts}
+          onNewChat={handleNewChat}
+          onCaptureScreenshot={handleCaptureScreenshot}
+          onSchedule={handleSchedule}
+          onStopTask={stopComposerTask}
+          onAnswerQuestion={showStopButton && question ? handleAnswerQuestion : undefined}
+          onMicToggle={stableMicClick}
+          onRegisterInputSetter={registerInputSetter}
+          replaySessionId={replaySessionId}
+        />
       </div>
       {showSettings ? (
         <SettingsModal
@@ -520,7 +528,7 @@ const SidePanel = () => {
         />
       ) : null}
       {showSetupRequiredModal ? (
-        <SetupRequiredModal onClose={() => setShowSetupRequiredModal(false)} onOpenSettings={openOptionsPage} />
+        <SetupRequiredModal onClose={() => setShowSetupRequiredModal(false)} onOpenSettings={openModelSettings} />
       ) : null}
     </div>
   );

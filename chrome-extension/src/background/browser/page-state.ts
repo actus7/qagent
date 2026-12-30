@@ -1,7 +1,8 @@
 import { DOMElementNode } from './dom/views';
 import type { PageState } from './views';
 
-const REF_SELECTOR_REGEX = /^@e(\d+)$/i;
+// Models also write the ref as `e12` or `12`; neither is a useful CSS selector
+const REF_SELECTOR_REGEX = /^(?:@?e)?(\d+)$/i;
 const LEGACY_INDEX_SELECTOR_REGEX = /^\[(\d+)\]$/;
 
 export function build_initial_state(tabId?: number, url?: string, title?: string): PageState {

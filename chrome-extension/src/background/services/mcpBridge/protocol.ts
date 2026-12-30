@@ -36,6 +36,10 @@ const runActionParamsSchema = z
     input: z.record(z.string(), z.unknown()).default({}),
     tabId: z.number().int().positive().optional(),
     client: z.string().max(MAX_CLIENT_NAME_CHARS).optional(),
+    // The MCP session the @eN refs belong to: two sessions may read the same tab at different moments.
+    session: z.string().min(1).max(MAX_ID_CHARS).optional(),
+    // Lets cancel_task drop this action while it waits in the queue.
+    callId: z.string().min(1).max(MAX_ID_CHARS).optional(),
   })
   .strict();
 
@@ -51,7 +55,10 @@ const requestFrameSchema = z
   .strict();
 
 // The bridge cancels a timed-out run_task with origin 'mcp', so a panel task is never hit by that cancel.
-const cancelTaskParamsSchema = z.object({ origin: z.enum(['mcp']).optional() }).strict();
+// With a callId only that queued action is dropped, never a task.
+const cancelTaskParamsSchema = z
+  .object({ origin: z.enum(['mcp']).optional(), callId: z.string().min(1).max(MAX_ID_CHARS).optional() })
+  .strict();
 
 export type RunTaskParams = z.infer<typeof runTaskParamsSchema>;
 export type CancelTaskParams = z.infer<typeof cancelTaskParamsSchema>;

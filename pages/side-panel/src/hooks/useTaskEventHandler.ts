@@ -1,5 +1,5 @@
 import { useCallback, type MutableRefObject } from 'react';
-import { Actors } from '@extension/storage';
+import { Actors, mcpBridgeStore } from '@extension/storage';
 import { ExecutionState, type AgentEvent } from '@src/types/event';
 import { formatDebugEvent, planTaskDisplay, type AppendMessage } from '../lib/sidepanel-events';
 import type { TaskRunState } from './useTaskRunState';
@@ -59,15 +59,23 @@ export const useTaskEventHandler = ({
 }: UseTaskEventHandlerArgs) => {
   const { setMessages } = useSidePanelActions();
   const applySystemState = useSystemStateEffects();
-  const { setLastEvent, setIsStopping, setIsPaused, setTakeover, setQuestion } = runState;
+  const { setLastEvent, setIsStopping, setCanPause, setIsPaused, setTakeover, setQuestion } = runState;
 
   return useCallback(
     (event: AgentEvent) => {
       const { actor, state, timestamp, data } = event;
       if (data?.taskId !== sessionIdRef.current) return;
       setLastEvent(event);
+      if (state === ExecutionState.TASK_START) {
+        // The daemon cannot pause a CLI agent: offering it would say "paused" while the agent keeps acting.
+        mcpBridgeStore
+          .getConfig()
+          .then(({ cliAgent }) => setCanPause(cliAgent === 'off'))
+          .catch(error => console.error('Failed to read the CLI agent setting:', error));
+      }
       if (TERMINAL_TASK_STATES.includes(state)) {
         setIsStopping(false);
+        setCanPause(false);
         setIsPaused(false);
         setTakeover(null);
         setQuestion(null);
@@ -108,11 +116,14 @@ export const useTaskEventHandler = ({
       }
 
       if (chatDebugMode) {
-        appendMessage({
-          actor,
-          content: formatDebugEvent(event),
-          timestamp: timestamp,
-        }, null);
+        appendMessage(
+          {
+            actor,
+            content: formatDebugEvent(event),
+            timestamp: timestamp,
+          },
+          null,
+        );
       }
     },
     [
@@ -121,6 +132,7 @@ export const useTaskEventHandler = ({
       chatDebugMode,
       progressMessage,
       sessionIdRef,
+      setCanPause,
       setIsPaused,
       setIsStopping,
       setLastEvent,

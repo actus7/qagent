@@ -60,8 +60,8 @@ export interface BrowserContextConfig {
   homePageUrl: string;
 
   /**
-   * Display highlights on interactive elements
-   * @default true
+   * Display highlights on interactive elements. Tasks take it from the user's setting; vision draws them anyway.
+   * @default false
    */
   displayHighlights: boolean;
 
@@ -82,7 +82,7 @@ export const DEFAULT_BROWSER_CONTEXT_CONFIG: BrowserContextConfig = {
   viewportExpansion: 0,
   includeDynamicAttributes: true,
   homePageUrl: 'about:blank',
-  displayHighlights: true,
+  displayHighlights: false,
   smoothClicks: false,
 };
 

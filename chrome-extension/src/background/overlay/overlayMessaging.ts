@@ -5,6 +5,8 @@ import { isAutomatableWebUrl } from '../browser/web-page';
 
 const logger = createLogger('background');
 const OVERLAY_RECEIVER_MISSING_ERROR = 'Could not establish connection. Receiving end does not exist.';
+// Only the top frame draws the overlay. Naming it also makes a missing receiver there an error, so it is injected again.
+const TOP_FRAME = { frameId: 0 };
 const overlayInjectionInFlight = new Set<number>();
 
 export function isOverlayReceiverMissingError(error: unknown): boolean {
@@ -69,7 +71,9 @@ export function showAgentPointer(tabId: number | null | undefined, x: number, y:
 
   let arrived: Promise<unknown>;
   try {
-    arrived = chrome.tabs.sendMessage(tabId, { type: 'qagent:overlay:pointer', x, y }).catch(() => undefined);
+    arrived = chrome.tabs
+      .sendMessage(tabId, { type: 'qagent:overlay:pointer', x, y }, TOP_FRAME)
+      .catch(() => undefined);
   } catch {
     return Promise.resolve();
   }
@@ -123,7 +127,7 @@ export function sendOverlayMessage(tabId: number | null, message: Record<string,
     return;
   }
 
-  chrome.tabs.sendMessage(tabId, message).catch(async error => {
+  chrome.tabs.sendMessage(tabId, message, TOP_FRAME).catch(async error => {
     if (!isOverlayReceiverMissingError(error)) {
       logger.warning('sendOverlayMessage: Failed to send', error);
       return;
@@ -135,7 +139,7 @@ export function sendOverlayMessage(tabId: number | null, message: Record<string,
       return;
     }
 
-    chrome.tabs.sendMessage(tabId, message).catch(retryError => {
+    chrome.tabs.sendMessage(tabId, message, TOP_FRAME).catch(retryError => {
       if (!isOverlayReceiverMissingError(retryError)) {
         logger.warning('sendOverlayMessage: Failed to send after reinjection', retryError);
       }

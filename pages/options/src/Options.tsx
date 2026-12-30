@@ -1,10 +1,14 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button } from '@extension/ui';
 import { useTheme, withErrorBoundary, withSuspense, useLanguage } from '@extension/shared';
 import { t } from '@extension/i18n';
 import { FiSettings, FiCpu, FiClock, FiTool, FiServer } from 'react-icons/fi';
 
-type TabTypes = 'general' | 'models' | 'schedules' | 'plugins' | 'mcp';
+const TAB_IDS = ['general', 'models', 'schedules', 'plugins', 'mcp'] as const;
+type TabTypes = (typeof TAB_IDS)[number];
+
+/** The tab named by the URL hash, so other pages can link to one, e.g. `options/index.html#schedules`. */
+const tabFromHash = (): TabTypes => TAB_IDS.find(id => location.hash === `#${id}`) ?? 'models';
 
 const GeneralSettingsTab = lazy(async () => {
   const module = await import('./components/GeneralSettings');
@@ -40,7 +44,14 @@ const Options = () => {
   const { currentLocale } = useLanguage();
   // Applies the `.dark` class to <html>; the token CSS and every component read from it.
   useTheme();
-  const [activeTab, setActiveTab] = useState<TabTypes>('models');
+  const [activeTab, setActiveTab] = useState<TabTypes>(tabFromHash);
+
+  useEffect(() => {
+    const onHashChange = () => setActiveTab(tabFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   const tabs: { id: TabTypes; icon: React.ComponentType<{ className?: string }>; label: string }[] = [
     { id: 'general', icon: FiSettings, label: t('options_tabs_general') },
     { id: 'models', icon: FiCpu, label: t('options_tabs_models') },
@@ -50,7 +61,7 @@ const Options = () => {
   ];
 
   const handleTabClick = (tabId: TabTypes) => {
-    setActiveTab(tabId);
+    location.hash = tabId;
   };
 
   const renderTabContent = () => {

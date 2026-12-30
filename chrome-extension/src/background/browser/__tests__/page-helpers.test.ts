@@ -46,7 +46,13 @@ describe('parseSelectorIndex', () => {
     expect(parseSelectorIndex('[7]')).toBe(7);
   });
 
+  it('accepts the ref without its @, and the bare number', () => {
+    expect(parseSelectorIndex('e12')).toBe(12);
+    expect(parseSelectorIndex('12')).toBe(12);
+  });
+
   it('returns null for CSS or xpath selectors', () => {
+    expect(parseSelectorIndex('em')).toBeNull();
     expect(parseSelectorIndex('#submit')).toBeNull();
     expect(parseSelectorIndex('xpath=//button')).toBeNull();
     expect(parseSelectorIndex('@e')).toBeNull();

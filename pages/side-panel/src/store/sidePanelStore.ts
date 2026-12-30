@@ -5,7 +5,7 @@ import type { FavoritePrompt } from '@extension/storage/lib/prompt/favorites';
 export interface ChatSessionMetadata {
   id: string;
   title: string;
-  createdAt: number;
+  updatedAt: number;
 }
 
 interface SidePanelState {

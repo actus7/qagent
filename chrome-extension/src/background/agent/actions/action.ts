@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ActionResult } from '@src/background/agent/types';
+import { parseSelectorIndex } from '../../browser/page-state';
 import type { ActionSchema } from './schemas';
 
 export class InvalidInputError extends Error {
@@ -16,16 +17,22 @@ function getObjectSchemaShape(schema: z.ZodType): Record<string, z.ZodTypeAny> |
   return schema.shape as Record<string, z.ZodTypeAny>;
 }
 
-function parseRefToIndex(selector: unknown): number | null {
-  if (typeof selector !== 'string') {
-    return null;
-  }
-  const trimmed = selector.trim();
-  const match = /^@e(\d+)$/i.exec(trimmed);
-  if (!match) {
-    return null;
-  }
-  return Number.parseInt(match[1], 10);
+/** Says which field is wrong, what the action takes and what it did not recognize, so the caller can fix the call. */
+function describeInvalidInput(
+  name: string,
+  error: z.ZodError,
+  shape: Record<string, z.ZodTypeAny> | null,
+  input: unknown,
+): string {
+  const problems = error.issues.map(issue =>
+    issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message,
+  );
+  const accepted = Object.keys(shape ?? {});
+  const unknown = Object.keys(input && typeof input === 'object' ? input : {}).filter(key => !accepted.includes(key));
+  const parts = [`Invalid input for ${name}: ${problems.join('; ')}.`];
+  if (accepted.length > 0) parts.push(`Accepted fields: ${accepted.join(', ')}.`);
+  if (unknown.length > 0) parts.push(`Not recognized: ${unknown.join(', ')}.`);
+  return parts.join(' ');
 }
 
 /**
@@ -54,8 +61,7 @@ export class Action<TInput = never> {
 
     const parsedArgs = this.schema.schema.safeParse(input);
     if (!parsedArgs.success) {
-      const errorMessage = parsedArgs.error.message;
-      throw new InvalidInputError(errorMessage);
+      throw new InvalidInputError(describeInvalidInput(this.name(), parsedArgs.error, schemaShape, input));
     }
     return await this.handler(parsedArgs.data as TInput);
   }
@@ -102,7 +108,8 @@ export class Action<TInput = never> {
     }
 
     if ('selector' in input) {
-      return parseRefToIndex((input as { selector?: unknown }).selector);
+      const { selector } = input as { selector?: unknown };
+      return typeof selector === 'string' ? parseSelectorIndex(selector) : null;
     }
 
     return null;

@@ -36,59 +36,54 @@ export async function scrollToTextOnPage(page: PuppeteerPage, text: string, nth:
     ];
 
     for (const selector of selectors) {
+      let elements: ElementHandle[] = [];
       try {
         // Use $$ to get all matching elements
-        const elements = await page.$$(selector);
+        elements = await page.$$(selector);
 
-        if (elements.length > 0) {
-          // Find visible elements and select the nth occurrence
-          const visibleElements = [];
+        // Walk to the nth visible match; the ones after it do not matter
+        let visibleCount = 0;
+        for (const element of elements) {
+          const isVisible = await element.evaluate(el => {
+            const style = window.getComputedStyle(el);
+            const rect = el.getBoundingClientRect();
+            return (
+              style.display !== 'none' &&
+              style.visibility !== 'hidden' &&
+              style.opacity !== '0' &&
+              rect.width > 0 &&
+              rect.height > 0
+            );
+          });
 
-          for (const element of elements) {
-            const isVisible = await element.evaluate(el => {
-              const style = window.getComputedStyle(el);
-              const rect = el.getBoundingClientRect();
-              return (
-                style.display !== 'none' &&
-                style.visibility !== 'hidden' &&
-                style.opacity !== '0' &&
-                rect.width > 0 &&
-                rect.height > 0
-              );
-            });
-
-            if (isVisible) {
-              visibleElements.push(element);
-            }
-          }
-
-          // Check if we have enough visible elements for the requested nth occurrence
-          if (visibleElements.length >= nth) {
-            const targetElement = visibleElements[nth - 1]; // Convert to 0-indexed
-            await scrollIntoViewIfNeeded(targetElement);
-            await new Promise(resolve => setTimeout(resolve, 500)); // Wait for scroll to complete
-
-            // Dispose of all element handles to prevent memory leaks
-            for (const element of elements) {
-              await element.dispose();
-            }
-
+          if (isVisible && ++visibleCount === nth) {
+            await scrollIntoViewIfNeeded(element);
             return true;
           }
         }
-
-        // Dispose of all element handles to prevent memory leaks
-        for (const element of elements) {
-          await element.dispose();
-        }
       } catch (e) {
         logger.debug(`Locator attempt failed: ${e}`);
+      } finally {
+        // Dispose of all element handles to prevent memory leaks
+        await Promise.allSettled(elements.map(element => element.dispose()));
       }
     }
     return false;
   } catch (error) {
     throw new Error(error instanceof Error ? error.message : String(error), { cause: error });
   }
+}
+
+/** What a person reads in an element. Runs in the page, so it stays self-contained. A typed password is masked. */
+export function readElementText(el: Element): string {
+  if (el instanceof HTMLInputElement && el.type === 'password') return el.value && '••••••••';
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return el.value ?? '';
+  return ((el as HTMLElement).innerText || el.textContent || '').trim();
+}
+
+/** Whether the field hides what is typed. Runs in the page. */
+export function isPasswordField(el: Element): boolean {
+  return el instanceof HTMLInputElement && el.type === 'password';
 }
 
 /** Read every option of a <select> element. Throws when it is not a select or has no options. */
@@ -316,17 +311,27 @@ export function findClickBlocker(el: Element, overlayId: string): string | null 
   return `covered by ${describe(hit)}`;
 }
 
-/** Makes the QAgent overlay inert (not hit-testable) for the length of a click, so the press reaches the page. */
-async function setOverlayInert(element: ElementHandle, inert: boolean): Promise<void> {
-  await element
-    .evaluate(
-      (el, overlayId, on) => {
-        el.ownerDocument.getElementById(overlayId)?.toggleAttribute('inert', on);
-      },
-      QAGENT_OVERLAY_HOST_ID,
-      inert,
-    )
-    .catch(() => undefined);
+/**
+ * Runs a mouse press with the QAgent overlay inert (not hit-testable), so its Stop button never takes a press meant
+ * for the page. The mouse works in top-level coordinates, so it is the top document's overlay that matters.
+ */
+export async function withOverlayInert(page: PuppeteerPage, press: () => Promise<void>): Promise<void> {
+  const setInert = (inert: boolean) =>
+    page
+      .evaluate(
+        (overlayId, on) => {
+          document.getElementById(overlayId)?.toggleAttribute('inert', on);
+        },
+        QAGENT_OVERLAY_HOST_ID,
+        inert,
+      )
+      .catch(() => undefined);
+  await setInert(true);
+  try {
+    await press();
+  } finally {
+    await setInert(false);
+  }
 }
 
 /** Throws when another element covers the centre of the target, naming it so the model can dismiss it. */
@@ -339,10 +344,16 @@ async function assertNotCovered(element: ElementHandle, errorPrefix: string): Pr
  * Click with Puppeteer (2s timeout), falling back to a DOM `el.click()`.
  * Refuses to click when another element covers the target, and names that element so the model can dismiss it.
  */
-export async function clickWithFallback(element: ElementHandle, errorPrefix: string): Promise<void> {
+export async function clickWithFallback(
+  page: PuppeteerPage,
+  element: ElementHandle,
+  errorPrefix: string,
+): Promise<void> {
   await assertNotCovered(element, errorPrefix);
+  await withOverlayInert(page, () => pressElement(element, errorPrefix));
+}
 
-  await setOverlayInert(element, true);
+async function pressElement(element: ElementHandle, errorPrefix: string): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const outcome = await Promise.race([
@@ -364,7 +375,6 @@ export async function clickWithFallback(element: ElementHandle, errorPrefix: str
     }
   } finally {
     clearTimeout(timer);
-    await setOverlayInert(element, false);
   }
 }
 
@@ -378,10 +388,12 @@ export async function easedClick(page: PuppeteerPage, element: ElementHandle, er
   if (!box) throw new Error(`${errorPrefix}: the element has no box`);
   const to = centerOfBox(box);
   const from = { x: Math.max(0, to.x - EASED_APPROACH_PX), y: Math.max(0, to.y - EASED_APPROACH_PX) };
-  for (const point of easedPath(from, to, EASED_STEPS)) {
-    await page.mouse.move(point.x, point.y);
-  }
-  await new Promise(resolve => setTimeout(resolve, EASED_HOVER_MS));
-  await page.mouse.down();
-  await page.mouse.up();
+  await withOverlayInert(page, async () => {
+    for (const point of easedPath(from, to, EASED_STEPS)) {
+      await page.mouse.move(point.x, point.y);
+    }
+    await new Promise(resolve => setTimeout(resolve, EASED_HOVER_MS));
+    await page.mouse.down();
+    await page.mouse.up();
+  });
 }

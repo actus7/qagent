@@ -122,7 +122,7 @@ describe('tools', () => {
 
   it('turns a disconnected bridge into an isError tool result', async () => {
     const response = await handleJsonRpcPayload(
-      rpc({ id: 7, method: 'tools/call', params: { name: 'qagent_get_status', arguments: {} } }),
+      rpc({ id: 7, method: 'tools/call', params: { name: 'qagent_list_tabs', arguments: {} } }),
       createQaAgentToolHost({
         request: async () => {
           throw new Error('EXTENSION_NOT_CONNECTED: abra o Chrome');

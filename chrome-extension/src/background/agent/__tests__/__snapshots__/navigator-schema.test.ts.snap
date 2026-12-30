@@ -18,13 +18,13 @@ exports[`navigator model contract > keeps the action prompts stable 1`] = `
 {forward: {'intent': {'type': 'purpose of this action', 'optional': true}}}",
   "Reload current page:
 {reload: {'intent': {'type': 'purpose of this action', 'optional': true}}}",
-  "Wait for x seconds default 3, do NOT use this action unless user asks to wait explicitly:
+  "Wait a fixed number of seconds, default 3. Use it only when asked to wait or when there is no element to wait for: prefer wait_for_element:
 {wait: {'intent': {'type': 'purpose of this action', 'optional': true}, 'seconds': {'type': 'amount of seconds', 'optional': true}}}",
-  "Click element by selector or readable target:
+  "Click an element: selector "@e12" from the snapshot, or a readable target {text, role}:
 {click: {'intent': {'type': 'purpose of this action', 'optional': true}, 'selector': {'type': 'undefined', 'optional': true}, 'target': {'type': 'undefined', 'optional': true}}}",
   "Click element by index:
 {click_element: {'intent': {'type': 'purpose of this action', 'optional': true}, 'index': {'type': 'index of the element', 'required': true}, 'xpath': {'type': 'xpath of the element', 'optional': true}}}",
-  "Clear and fill text in an input element:
+  "Replace the text of an input: selector "@e12" from the snapshot, or a target, plus text:
 {fill: {'intent': {'type': 'purpose of this action', 'optional': true}, 'selector': {'type': 'undefined', 'optional': true}, 'target': {'type': 'undefined', 'optional': true}, 'text': {'type': 'text to fill', 'required': true}}}",
   "Type text in an element without clearing existing content first:
 {type: {'intent': {'type': 'purpose of this action', 'optional': true}, 'selector': {'type': 'undefined', 'optional': true}, 'target': {'type': 'undefined', 'optional': true}, 'text': {'type': 'text to type', 'required': true}}}",
@@ -42,8 +42,8 @@ exports[`navigator model contract > keeps the action prompts stable 1`] = `
 {get_title: {'intent': {'type': 'purpose of this action', 'optional': true}}}",
   "Get current page URL:
 {get_url: {'intent': {'type': 'purpose of this action', 'optional': true}}}",
-  "Get current interactive elements snapshot with refs:
-{snapshot: {'intent': {'type': 'purpose of this action', 'optional': true}}}",
+  "List the interactive elements on the screen as [12]<button>text; line [12] is selector "@e12". The refs belong to the latest snapshot:
+{snapshot: {'intent': {'type': 'purpose of this action', 'optional': true}, 'start_index': {'type': 'continue a long snapshot from this element index', 'optional': true}}}",
   "Switch to tab by tab id:
 {switch_tab: {'intent': {'type': 'purpose of this action', 'optional': true}, 'tab_id': {'type': 'id of the tab to switch to', 'required': true}}}",
   "Open URL in new tab:
@@ -454,7 +454,7 @@ exports[`navigator model contract > keeps the structured-output JSON schema stab
             "type": "object",
           },
           "click": {
-            "description": "Click element by selector or readable target",
+            "description": "Click an element: selector "@e12" from the snapshot, or a readable target {text, role}",
             "nullable": true,
             "properties": {
               "intent": {
@@ -774,7 +774,7 @@ exports[`navigator model contract > keeps the structured-output JSON schema stab
             "type": "object",
           },
           "fill": {
-            "description": "Clear and fill text in an input element",
+            "description": "Replace the text of an input: selector "@e12" from the snapshot, or a target, plus text",
             "nullable": true,
             "properties": {
               "intent": {
@@ -2143,7 +2143,7 @@ exports[`navigator model contract > keeps the structured-output JSON schema stab
             "type": "object",
           },
           "snapshot": {
-            "description": "Get current interactive elements snapshot with refs",
+            "description": "List the interactive elements on the screen as [12]<button>text; line [12] is selector "@e12". The refs belong to the latest snapshot",
             "nullable": true,
             "properties": {
               "intent": {
@@ -2151,6 +2151,13 @@ exports[`navigator model contract > keeps the structured-output JSON schema stab
                 "description": "purpose of this action",
                 "title": "Intent",
                 "type": "string",
+              },
+              "start_index": {
+                "description": "continue a long snapshot from this element index",
+                "minimum": 0,
+                "nullable": true,
+                "title": "Start Index",
+                "type": "integer",
               },
             },
             "title": "Snapshot",
@@ -2417,7 +2424,7 @@ exports[`navigator model contract > keeps the structured-output JSON schema stab
             "type": "object",
           },
           "wait": {
-            "description": "Wait for x seconds default 3, do NOT use this action unless user asks to wait explicitly",
+            "description": "Wait a fixed number of seconds, default 3. Use it only when asked to wait or when there is no element to wait for: prefer wait_for_element",
             "nullable": true,
             "properties": {
               "intent": {

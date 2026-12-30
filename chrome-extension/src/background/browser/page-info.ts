@@ -76,6 +76,8 @@ function formatLandmarks(landmarks: LandmarkFact[]): string[] {
   return lines;
 }
 
+const moreLine = (hidden: number): string => `  ...${hidden} more (raise max_per_kind up to 50, or use snapshot)`;
+
 /** Plain text for the model. Each kind is capped at maxPerKind, and the header keeps the true total. */
 export function formatPageInfo(facts: PageFacts, options: PageInfoOptions): string {
   const lines: string[] = [`URL: ${facts.url}`, `Title: ${facts.title}`];
@@ -89,14 +91,14 @@ export function formatPageInfo(facts: PageFacts, options: PageInfoOptions): stri
       `${'  '.repeat(Math.max(0, heading.level - 1))}h${heading.level} ${JSON.stringify(clip(heading.text, 80))}`,
     );
   }
-  if (facts.headings.total > headingItems.length) lines.push(`  ...${facts.headings.total - headingItems.length} more`);
+  if (facts.headings.total > headingItems.length) lines.push(moreLine(facts.headings.total - headingItems.length));
 
   for (const kind of Object.keys(KIND_TITLES) as InventoryKind[]) {
     const { total, items } = facts.inventory[kind];
     lines.push(`${KIND_TITLES[kind]} (${total}):`);
     for (const item of items.slice(0, options.maxPerKind)) lines.push(formatItem(item, options.geometry));
     if (total > Math.min(items.length, options.maxPerKind)) {
-      lines.push(`  ...${total - Math.min(items.length, options.maxPerKind)} more`);
+      lines.push(moreLine(total - Math.min(items.length, options.maxPerKind)));
     }
   }
   return lines.join('\n');

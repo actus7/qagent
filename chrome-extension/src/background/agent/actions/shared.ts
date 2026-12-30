@@ -3,6 +3,7 @@ import { t } from '@extension/i18n';
 import { createLogger } from '@src/background/log';
 import { Actors, ExecutionState } from '../event/types';
 import { wrapUntrustedContent } from '../messages/utils';
+import { isAutomatableWebUrl } from '../../browser/web-page';
 
 export const logger = createLogger('Action');
 
@@ -33,6 +34,14 @@ export function clipText(text: string, maxLength: number): string {
 export async function actionFailedResult(context: AgentContext, error: unknown): Promise<ActionResult> {
   const reason = error instanceof Error ? error.message : String(error);
   return actionErrorResult(context, t('act_failed', [reason]), t('act_failed', [wrapUntrustedContent(reason)]));
+}
+
+/** Why the browser cannot open `url` as a page to act on, with the address to try; null when it can. */
+export function badUrlMessage(url: string): string | null {
+  if (isAutomatableWebUrl(url) && URL.canParse(url)) return null;
+  const withScheme = `https://${url.trim()}`;
+  const suggestion = !url.includes('://') && URL.canParse(withScheme) ? withScheme : 'https://example.com';
+  return t('act_errors_badUrl', [url, suggestion]);
 }
 
 /** Failure result for an action given neither a ref/selector nor a readable target. */

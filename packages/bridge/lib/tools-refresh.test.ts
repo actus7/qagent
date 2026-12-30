@@ -68,9 +68,9 @@ describe('tool host refresh', () => {
     assert.deepEqual(saved, [[CLICK, FILL]]);
   });
 
-  it('keeps the last-known list and reports no change when the extension is not connected', async () => {
+  it('keeps the last-known list and reports no answer when the extension is not connected', async () => {
     const host = createQaAgentToolHost(requesterWith(null), { cachedCatalog: [CLICK] });
-    assert.equal(await host.refreshActions(), false);
+    assert.equal(await host.refreshActions(), null);
     const names = (await host.listTools()).map(tool => tool.name);
     assert.ok(names.includes('page_click'));
   });

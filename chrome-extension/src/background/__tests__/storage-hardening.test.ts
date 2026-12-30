@@ -134,13 +134,34 @@ describe('chat message chunks', () => {
     // Chunk 0 is full at 50 messages, so message 51 lands in chunk 1 and only that chunk is written.
     const setSpy = vi.spyOn(chrome.storage.local, 'set');
     await store.addMessage(session.id, messageAt(51));
-    const writtenKeys = setSpy.mock.calls.flatMap(([items]) => Object.keys(items)).filter(key => key.includes(session.id));
+    const writtenKeys = setSpy.mock.calls
+      .flatMap(([items]) => Object.keys(items))
+      .filter(key => key.includes(session.id));
     expect(writtenKeys).toEqual([`chat_chunks_${session.id}_1`]);
 
     const messages = (await store.getSession(session.id))?.messages ?? [];
     expect(messages.map(message => message.content)).toEqual(Array.from({ length: 52 }, (_, i) => `m${i}`));
     const sessionKeys = Object.keys(chromeMock.storageData.local).filter(key => key.includes(session.id));
     expect(sessionKeys.filter(key => key.startsWith('chat_chunks_'))).toHaveLength(3);
+  });
+
+  it('moves the updatedAt of a session with a new message, which the history list sorts by', async () => {
+    installChromeStorageMock();
+    const { createChatHistoryStorage } = await import('@extension/storage/lib/chat/history');
+    const store = createChatHistoryStorage();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const older = await store.createSession('Older');
+    await store.createSession('Newer');
+    now.mockReturnValue(2000);
+    await store.addMessage(older.id, messageAt(0));
+    now.mockRestore();
+
+    const metadata = await store.getSessionsMetadata();
+    expect(metadata.map(({ title, updatedAt }) => [title, updatedAt])).toEqual([
+      ['Older', 2000],
+      ['Newer', 1000],
+    ]);
+    expect(metadata[0]).not.toHaveProperty('messageCount');
   });
 
   it('converts a legacy flat array on first access and removes the old key', async () => {

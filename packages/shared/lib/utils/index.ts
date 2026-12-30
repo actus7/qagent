@@ -7,6 +7,7 @@ export * from './composer-triggers';
 export * from './session-report';
 export * from './managed-policy';
 export * from './mcp-bridge-protocol';
+export * from './mcp-setup';
 export * from './workflow-recording';
 export * from './schedule-draft';
 export * from './workflow-selector';

@@ -25,7 +25,6 @@ export interface ChatSessionMetadata {
   title: string;
   createdAt: number; // Unix timestamp in milliseconds
   updatedAt: number; // Unix timestamp in milliseconds
-  messageCount: number;
 }
 
 // ChatSession is the full conversation history displayed in the Sidepanel

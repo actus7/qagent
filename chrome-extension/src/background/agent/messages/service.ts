@@ -58,11 +58,7 @@ export default class MessageManager {
     this.toolId = 1;
   }
 
-  public initTaskMessages(
-    systemMessage: SystemModelMessage,
-    task: string,
-    images: FilePart[] = [],
-  ): void {
+  public initTaskMessages(systemMessage: SystemModelMessage, task: string, images: FilePart[] = []): void {
     // Add system message
     this.addMessageWithTokens(systemMessage, 'init');
 
@@ -107,7 +103,6 @@ export default class MessageManager {
 
     // Add history start marker
     this.addMessageWithTokens(userMessage('[Your task history memory starts here]'));
-
   }
 
   public nextToolId(): number {
@@ -124,9 +119,8 @@ export default class MessageManager {
   private static taskInstructions(task: string, images: FilePart[] = []): UserModelMessage {
     const { userText, attachmentsInner } = splitUserTextAndAttachments(task);
 
-    // Filter and wrap user text
-    const cleanedTask = filterExternalContent(userText);
-    const content = `Your ultimate task is: """${cleanedTask}""". If you achieved your ultimate task, stop everything and use the done action in the next step to complete the task. If not, continue as usual.`;
+    // The user's own words are the trusted instruction: filtering them would hide the e-mail or password to type
+    const content = `Your ultimate task is: """${userText}""". If you achieved your ultimate task, stop everything and use the done action in the next step to complete the task. If not, continue as usual.`;
     const wrappedUser = wrapUserRequest(content, false);
 
     // Filter and wrap attachments as untrusted content
@@ -156,9 +150,8 @@ export default class MessageManager {
   public addNewTask(newTask: string): void {
     const { userText, attachmentsInner } = splitUserTextAndAttachments(newTask);
 
-    // Filter and wrap user text
-    const cleanedTask = filterExternalContent(userText);
-    const content = `Your new ultimate task is: """${cleanedTask}""". This is a follow-up of the previous tasks. Make sure to take all of the previous context into account and finish your new ultimate task.`;
+    // Unfiltered for the same reason as in taskInstructions
+    const content = `Your new ultimate task is: """${userText}""". This is a follow-up of the previous tasks. Make sure to take all of the previous context into account and finish your new ultimate task.`;
     const wrappedUser = wrapUserRequest(content, false);
 
     // Filter and wrap attachments as untrusted content

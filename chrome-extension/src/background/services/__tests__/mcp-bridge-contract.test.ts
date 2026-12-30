@@ -43,6 +43,12 @@ describe('parseBridgeRequest for actions', () => {
     expect(parsed.method === 'run_action' && parsed.params.client).toBe('claude-code');
   });
 
+  it('accepts the session and call id, and a cancel for that call', () => {
+    const run = parseBridgeRequest(frame('run_action', { action: 'click', session: 's1', callId: 'c1' }));
+    expect(run.params).toMatchObject({ session: 's1', callId: 'c1' });
+    expect(parseBridgeRequest(frame('cancel_task', { callId: 'c1' })).params).toEqual({ callId: 'c1' });
+  });
+
   it('rejects run_action names that are not plain action names', () => {
     expect(() => parseBridgeRequest(frame('run_action', { action: 'click; rm -rf' }))).toThrow(McpBridgeError);
   });

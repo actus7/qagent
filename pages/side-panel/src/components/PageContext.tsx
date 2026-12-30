@@ -25,14 +25,25 @@ export default function PageContext({
 }: Props) {
   const menuRef = useRef<HTMLDetailsElement>(null);
 
-  // Close the tab picker when clicking anywhere outside it.
+  // Close the tab picker when clicking anywhere outside it, or on Escape.
   useEffect(() => {
     const close = (event: PointerEvent) => {
       const menu = menuRef.current;
       if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
     };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      const menu = menuRef.current;
+      if (event.key !== 'Escape' || !menu?.open) return;
+      // The focused checkbox is about to be hidden, so the focus goes back to the button that opened the list.
+      if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus();
+      menu.open = false;
+    };
     document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, []);
 
   return (

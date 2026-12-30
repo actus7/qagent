@@ -16,6 +16,7 @@ export interface QuestionState {
 /** Per-task UI state shared by the event handler, submission and status bar. */
 export const useTaskRunState = () => {
   const [lastEvent, setLastEvent] = useState<AgentEvent | null>(null);
+  const [canPause, setCanPause] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [takeover, setTakeover] = useState<TakeoverState | null>(null);
@@ -23,6 +24,7 @@ export const useTaskRunState = () => {
 
   const resetRunState = useCallback(() => {
     setLastEvent(null);
+    setCanPause(false);
     setIsPaused(false);
     setIsStopping(false);
     setTakeover(null);
@@ -32,6 +34,8 @@ export const useTaskRunState = () => {
   return {
     lastEvent,
     setLastEvent,
+    canPause,
+    setCanPause,
     isPaused,
     setIsPaused,
     isStopping,

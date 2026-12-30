@@ -2,7 +2,8 @@ import { generalSettingsStore } from '@extension/storage';
 import { t } from '@extension/i18n';
 import { ExecutionState } from '../agent/event/types';
 import { createLogger } from '../log';
-import { runtimeStore } from '../state/runtimeStore';
+import { isPanelConnected } from '../state/runtimeStore';
+import type { TaskOrigin } from '../task/taskRunner';
 import { openAgentPanel } from './agent-panel';
 
 const logger = createLogger('background');
@@ -38,10 +39,15 @@ const TITLE_KEYS = {
   monitor: 'bg_notify_monitorTitle',
 } as const satisfies Record<TaskAttentionEvent, string>;
 
-export async function notifyTaskAttention(event: TaskAttentionEvent, details: string): Promise<void> {
+export async function notifyTaskAttention(
+  event: TaskAttentionEvent,
+  details: string,
+  origin?: TaskOrigin,
+): Promise<void> {
   try {
     const { notifyOnCompletion } = await generalSettingsStore.getSettings();
-    const panelConnected = Boolean(runtimeStore.getState().currentPort);
+    // An open panel shows only its own chat, so it never tells the user about a scheduled run.
+    const panelConnected = origin !== 'schedule' && isPanelConnected();
     if (!shouldNotify({ enabled: notifyOnCompletion, panelConnected, event })) return;
 
     const body = details.trim().slice(0, MAX_BODY_CHARS) || t('bg_notify_fallbackBody');

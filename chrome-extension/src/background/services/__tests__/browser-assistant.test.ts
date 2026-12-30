@@ -10,6 +10,7 @@ vi.mock('@extension/storage', () => ({
   chatHistoryStore: { getSession: storage.getSession, addMessage: storage.addMessage },
 }));
 vi.mock('ai', () => ({ streamText: vi.fn() }));
+vi.mock('@extension/i18n', () => ({ t: (key: string) => key }));
 import { readSelectedTabs, streamBrowserAnswer } from '../browser-assistant';
 
 type Part = { type: 'text-delta'; id: string; text: string } | { type: 'error'; error: unknown };
@@ -50,6 +51,14 @@ describe('read-only browser assistant', () => {
     expect(vi.mocked(chrome.scripting.executeScript).mock.calls.map(call => call[0].target.tabId)).toEqual([4, 9]);
     expect(context).toContain('nano_untrusted_content');
     expect(context).toContain('Page content');
+  });
+
+  it('says in the language of the UI why a tab cannot be read', async () => {
+    vi.mocked(chrome.tabs.get).mockResolvedValueOnce({ id: 4, url: 'chrome://settings' } as never);
+    await expect(readSelectedTabs([4])).rejects.toThrow('bg_assistant_tabNotReadable');
+
+    vi.mocked(chrome.scripting.executeScript).mockResolvedValueOnce([] as never);
+    await expect(readSelectedTabs([4])).rejects.toThrow('bg_assistant_pageReadFailed');
   });
 
   it('streams text and persists one finished answer with conversation context', async () => {

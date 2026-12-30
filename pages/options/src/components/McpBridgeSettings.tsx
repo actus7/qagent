@@ -6,6 +6,7 @@ import {
   type McpBridgeCliAgent,
   type McpBridgeConfig,
 } from '@extension/storage';
+import { mcpSetupSubstitutions } from '@extension/shared';
 import { t } from '@extension/i18n';
 import { NOTICE_CLASS } from './notice';
 
@@ -21,8 +22,28 @@ function generateToken(): string {
 }
 
 /** Instructions the user pastes into a CLI agent chat so the agent pairs the `qagent` bridge and registers its MCP server. */
-function buildAgentSetupPrompt(token: string): string {
-  return t('options_mcp_setupPrompt', [token]);
+function buildAgentSetupPrompt({ token, port }: McpBridgeConfig): string {
+  return t('options_mcp_setupPrompt', mcpSetupSubstitutions(token, port));
+}
+
+/** What the background publishes to session storage (services/mcpBridge/status.ts). */
+interface BridgeStatus {
+  connected?: boolean;
+  reason?: 'offline' | 'token';
+}
+
+/** The connection state in words, with the next step when the bridge is not connected. */
+function describeStatus(config: McpBridgeConfig, status: BridgeStatus): { text: string; className: string } {
+  if (!config.enabled) return { text: t('options_mcp_status_off'), className: 'text-muted-foreground' };
+  if (status.connected) return { text: t('options_mcp_status_connected'), className: 'text-primary' };
+  switch (status.reason) {
+    case 'offline':
+      return { text: t('options_mcp_status_offline', String(config.port)), className: 'text-destructive' };
+    case 'token':
+      return { text: t('options_mcp_status_token'), className: 'text-destructive' };
+    default:
+      return { text: t('options_mcp_status_disconnected'), className: 'text-muted-foreground' };
+  }
 }
 
 /** Opt-in control of the extension by local MCP clients. Off by default; host is fixed to loopback. */
@@ -32,21 +53,18 @@ export const McpBridgeSettings = () => {
   const [tokenDraft, setTokenDraft] = useState('');
   const [copied, setCopied] = useState(false);
   const [setupCopied, setSetupCopied] = useState(false);
-  const [bridgeConnected, setBridgeConnected] = useState<boolean | null>(null);
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>({});
 
   useEffect(() => {
     // The background publishes the connection state to session storage; the options page only reads it.
-    const readStatus = (value: unknown) => {
-      const status = value as { connected?: boolean } | undefined;
-      setBridgeConnected(status?.connected === true);
-    };
+    const readStatus = (value: unknown) => setBridgeStatus((value as BridgeStatus | undefined) ?? {});
     const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area === 'session' && changes.mcpBridgeStatus) readStatus(changes.mcpBridgeStatus.newValue);
     };
     void chrome.storage.session
       .get('mcpBridgeStatus')
       .then(stored => readStatus(stored.mcpBridgeStatus))
-      .catch(() => setBridgeConnected(false));
+      .catch(() => setBridgeStatus({}));
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);
   }, []);
@@ -65,6 +83,8 @@ export const McpBridgeSettings = () => {
   }, []);
 
   const save = async (settings: Partial<McpBridgeConfig>) => {
+    // The copied instructions carry the token and the port, so they may no longer match.
+    setSetupCopied(false);
     try {
       await mcpBridgeStore.updateConfig(settings);
       setConfig(await mcpBridgeStore.getConfig());
@@ -82,13 +102,13 @@ export const McpBridgeSettings = () => {
     if (port !== config.port) void save({ port });
   };
 
-  const tokenValid = isValidMcpBridgeToken(tokenDraft);
+  const tokenValid = isValidMcpBridgeToken(tokenDraft.trim());
+  const statusView = describeStatus(config, bridgeStatus);
 
   const onGenerate = () => {
     const token = generateToken();
     setTokenDraft(token);
     setCopied(false);
-    setSetupCopied(false);
     void save({ token });
   };
 
@@ -103,7 +123,16 @@ export const McpBridgeSettings = () => {
 
   const onCopySetup = async () => {
     try {
-      await navigator.clipboard.writeText(buildAgentSetupPrompt(config.token));
+      // The field is empty until the settings load; the stored token must not be replaced then.
+      const token = tokenDraft.trim() || (await mcpBridgeStore.getConfig()).token;
+      await mcpBridgeStore.updateConfig({
+        enabled: true,
+        token: isValidMcpBridgeToken(token) ? token : generateToken(),
+      });
+      const saved = await mcpBridgeStore.getConfig();
+      setConfig(saved);
+      setTokenDraft(saved.token);
+      await navigator.clipboard.writeText(buildAgentSetupPrompt(saved));
       setSetupCopied(true);
     } catch (error) {
       console.error('Failed to copy MCP agent setup instructions:', error);
@@ -116,6 +145,23 @@ export const McpBridgeSettings = () => {
       <p className="mb-4 text-sm font-normal text-muted-foreground">{t('options_mcp_desc')}</p>
 
       <div className="space-y-4">
+        <div>
+          <h3 className="text-base font-medium text-foreground">{t('options_mcp_status_label')}</h3>
+          <p className={`text-sm font-normal ${statusView.className}`} role="status">
+            {statusView.text}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-base font-medium text-foreground">{t('options_mcp_setup')}</h3>
+            <p className="text-sm font-normal text-muted-foreground">{t('options_mcp_setup_desc')}</p>
+          </div>
+          <button type="button" className={`shrink-0 ${buttonClass}`} onClick={() => void onCopySetup()}>
+            {setupCopied ? t('options_mcp_token_copied') : t('options_mcp_setup_copy')}
+          </button>
+        </div>
+
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-base font-medium text-foreground">{t('options_mcp_enable')}</h3>
@@ -184,13 +230,6 @@ export const McpBridgeSettings = () => {
           <p className={NOTICE_CLASS}>{t('options_mcp_cli_warning')}</p>
         </div>
 
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-medium text-foreground">{t('options_mcp_status_label')}</h3>
-          <span className="text-sm text-muted-foreground" role="status">
-            {bridgeConnected === true ? t('options_mcp_status_connected') : t('options_mcp_status_disconnected')}
-          </span>
-        </div>
-
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -228,20 +267,6 @@ export const McpBridgeSettings = () => {
               {t('options_mcp_token_hint')}
             </p>
           )}
-        </div>
-
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h3 className="text-base font-medium text-foreground">{t('options_mcp_setup')}</h3>
-            <p className="text-sm font-normal text-muted-foreground">{t('options_mcp_setup_desc')}</p>
-          </div>
-          <button
-            type="button"
-            className={`shrink-0 ${buttonClass}`}
-            onClick={() => void onCopySetup()}
-            disabled={!isValidMcpBridgeToken(config.token)}>
-            {setupCopied ? t('options_mcp_token_copied') : t('options_mcp_setup_copy')}
-          </button>
         </div>
       </div>
     </div>

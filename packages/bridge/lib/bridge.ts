@@ -2,6 +2,8 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   BridgeError,
+  LONG_METHODS,
+  MAY_HAVE_RUN_HINT,
   MCP_BRIDGE_CLIENT_PROOF_LABEL,
   MCP_BRIDGE_DEFAULT_HOST,
   MCP_BRIDGE_DEFAULT_PORT,
@@ -13,7 +15,7 @@ import {
   type McpBridgeMethod,
   type McpBridgeResponseFrame,
 } from './protocol';
-import type { BridgeRequester } from './tools';
+import { EXTENSION_NOT_CONNECTED_MESSAGE, type BridgeRequester } from './tools';
 
 export { MCP_BRIDGE_CLIENT_PROOF_LABEL, MCP_BRIDGE_MIN_TOKEN_LENGTH, MCP_BRIDGE_SERVER_PROOF_LABEL };
 const HANDSHAKE_TIMEOUT_MS = 5000;
@@ -38,6 +40,8 @@ export interface McpBridgeOptions {
   /** Upper bound for run_task and run_action, which wait for the browser. */
   taskTimeoutMs?: number;
   requestTimeoutMs?: number;
+  /** How long an action waits for an extension that is reconnecting. */
+  extensionWaitMs?: number;
   handler?: ExtensionHandler;
 }
 
@@ -57,8 +61,14 @@ interface HandshakeStep {
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const DEFAULT_TASK_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 15 * 1000;
-// Methods that wait for the browser or a whole task get the long timeout.
-const LONG_METHODS: ReadonlySet<string> = new Set(['run_task', 'run_action']);
+const DEFAULT_EXTENSION_WAIT_MS = 5 * 1000;
+// What a user or agent asked for waits for an extension that reconnects (daemon or service worker restart). Background
+// reads do not: every tools/call may send list_actions first, which would multiply the wait while Chrome is closed.
+const WAIT_FOR_EXTENSION_METHODS: ReadonlySet<string> = new Set<McpBridgeMethod>([
+  'run_task',
+  'run_action',
+  'list_tabs',
+]);
 const HOST_METHODS: ReadonlySet<string> = new Set<string>(MCP_BRIDGE_HOST_METHODS);
 
 /** HMAC-SHA256(token, `${label}|${first}|${second}`), hex encoded. The raw token never leaves the process. */
@@ -127,9 +137,12 @@ export class QAgentMcpBridge implements BridgeRequester {
   private readonly extensionId?: string;
   private readonly taskTimeoutMs: number;
   private readonly requestTimeoutMs: number;
+  private readonly extensionWaitMs: number;
   private readonly handler?: ExtensionHandler;
   private wss: WebSocketServer | null = null;
   private socket: WebSocket | null = null;
+  private connectedSince: string | null = null;
+  private readonly waitingForExtension = new Set<() => void>();
   private readonly pending = new Map<string, PendingRequest>();
 
   constructor(options: McpBridgeOptions) {
@@ -145,6 +158,7 @@ export class QAgentMcpBridge implements BridgeRequester {
     this.extensionId = options.extensionId;
     this.taskTimeoutMs = options.taskTimeoutMs ?? DEFAULT_TASK_TIMEOUT_MS;
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.extensionWaitMs = options.extensionWaitMs ?? DEFAULT_EXTENSION_WAIT_MS;
     this.handler = options.handler;
     if (!LOOPBACK_HOSTS.has(this.host)) {
       throw new Error('QAgent MCP bridge only listens on 127.0.0.1 or localhost');
@@ -169,6 +183,11 @@ export class QAgentMcpBridge implements BridgeRequester {
 
   isExtensionConnected(): boolean {
     return this.socket !== null;
+  }
+
+  /** When the connected extension arrived. Its action list only changes with a new connection. */
+  extensionConnectedSince(): string | null {
+    return this.socket === null ? null : this.connectedSince;
   }
 
   async start(): Promise<void> {
@@ -199,23 +218,23 @@ export class QAgentMcpBridge implements BridgeRequester {
   }
 
   async stop(): Promise<void> {
-    this.rejectAll('QAgent MCP bridge is shutting down');
+    this.rejectAll(`DAEMON_STOPPED: the QAgent daemon was stopped. ${MAY_HAVE_RUN_HINT}`);
     this.socket?.close();
     this.socket = null;
+    this.wakeWaiting();
     const server = this.wss;
     this.wss = null;
     if (!server) return;
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 
-  request(method: McpBridgeMethod, params: Record<string, unknown>): Promise<unknown> {
+  async request(method: McpBridgeMethod, params: Record<string, unknown>): Promise<unknown> {
+    if (this.socket?.readyState !== WebSocket.OPEN && WAIT_FOR_EXTENSION_METHODS.has(method)) {
+      await this.extensionArrives();
+    }
     const socket = this.socket;
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
-      return Promise.reject(
-        new Error(
-          'EXTENSION_NOT_CONNECTED: Abra o Chrome com a extensão QAgent e ative "Permitir controle por clientes MCP locais".',
-        ),
-      );
+    if (socket?.readyState !== WebSocket.OPEN) {
+      throw new BridgeError('EXTENSION_NOT_CONNECTED', EXTENSION_NOT_CONNECTED_MESSAGE);
     }
     const id = randomUUID();
     const timeoutMs = LONG_METHODS.has(method) ? this.taskTimeoutMs : this.requestTimeoutMs;
@@ -225,11 +244,29 @@ export class QAgentMcpBridge implements BridgeRequester {
         // A task the client gave up on must not keep the extension busy for every later call. Only an MCP-started
         // task is cancelled: a panel task that began after this one ended is left alone.
         if (method === 'run_task') this.request('cancel_task', { origin: 'mcp' }).catch(() => {});
-        reject(new Error(`TIMEOUT: no answer from the extension within ${Math.round(timeoutMs / 1000)}s`));
+        const hint = LONG_METHODS.has(method) ? `. ${MAY_HAVE_RUN_HINT}` : '';
+        reject(new Error(`TIMEOUT: no answer from the extension within ${Math.round(timeoutMs / 1000)}s${hint}`));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       socket.send(JSON.stringify({ type: 'request', id, method, params }));
     });
+  }
+
+  /** Resolves when an extension connects, or after the wait limit. */
+  private extensionArrives(): Promise<void> {
+    return new Promise(resolve => {
+      const done = () => {
+        clearTimeout(timer);
+        this.waitingForExtension.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, this.extensionWaitMs);
+      this.waitingForExtension.add(done);
+    });
+  }
+
+  private wakeWaiting(): void {
+    for (const done of [...this.waitingForExtension]) done();
   }
 
   /** Pushes a progress event to the extension; dropped silently when no extension is connected. */
@@ -264,7 +301,7 @@ export class QAgentMcpBridge implements BridgeRequester {
       clearTimeout(timer);
       if (this.socket !== ws) return;
       this.socket = null;
-      this.rejectAll('EXTENSION_DISCONNECTED: the QAgent extension disconnected');
+      this.rejectAll(`EXTENSION_DISCONNECTED: the QAgent extension disconnected. ${MAY_HAVE_RUN_HINT}`);
     });
   }
 
@@ -299,10 +336,12 @@ export class QAgentMcpBridge implements BridgeRequester {
   private adoptSocket(ws: WebSocket): void {
     if (this.socket && this.socket !== ws) {
       // The newest authenticated extension wins; requests in flight on the old one cannot be answered.
-      this.rejectAll('EXTENSION_REPLACED: another QAgent extension connected');
+      this.rejectAll(`EXTENSION_REPLACED: another QAgent extension connected. ${MAY_HAVE_RUN_HINT}`);
       this.socket.close(4002, 'replaced');
     }
     this.socket = ws;
+    this.connectedSince = new Date().toISOString();
+    this.wakeWaiting();
   }
 
   private settle(frame: McpBridgeResponseFrame & Record<string, unknown>): void {

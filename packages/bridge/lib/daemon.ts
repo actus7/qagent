@@ -14,6 +14,8 @@ import {
 import { stateDirFrom } from './config';
 
 const CLI_TASK_MAX_CHARS = 8000;
+// Every MCP session polls the status, and the lookup reads every PATH folder.
+const CLI_LOOKUP_TTL_MS = 60_000;
 
 export interface DaemonOptions {
   token: string;
@@ -74,6 +76,7 @@ export class QAgentDaemon {
   readonly cli: CliTaskRunner;
   private readonly startedAt = Date.now();
   private stopResolver: (() => void) | null = null;
+  private cliLookup: { at: number; onPath: Record<string, boolean> } | null = null;
 
   constructor(private readonly options: DaemonOptions) {
     const stateDir = options.stateDir ?? stateDirFrom();
@@ -92,7 +95,7 @@ export class QAgentDaemon {
       target: {
         request: (method, params) => this.bridge.request(method, params),
         host: (method, params) => runHostTool(method, params),
-        isExtensionConnected: () => this.bridge.isExtensionConnected(),
+        extensionConnectedSince: () => this.bridge.extensionConnectedSince(),
       },
       describe: () => this.describe(),
       onShutdown: () => this.stopResolver?.(),
@@ -105,8 +108,8 @@ export class QAgentDaemon {
   }
 
   async stop(): Promise<void> {
-    await this.control.stop();
-    await this.bridge.stop();
+    // Together: the bridge answers the requests in flight, which is what lets the control channel close.
+    await Promise.all([this.control.stop(), this.bridge.stop()]);
   }
 
   /** Resolves when `POST /v1/shutdown` arrives. */
@@ -116,17 +119,24 @@ export class QAgentDaemon {
     });
   }
 
+  /** Which CLI agents are on PATH, for the status report only: starting a task looks again. */
+  private cliAgentsOnPath(): Record<string, boolean> {
+    if (!this.cliLookup || Date.now() - this.cliLookup.at > CLI_LOOKUP_TTL_MS) {
+      const resolve = this.options.resolveCli ?? ((runner: CliRunner) => resolveCliCommand(runner));
+      const onPath = Object.fromEntries(CLI_RUNNERS.map(runner => [runner, resolve(runner) !== null]));
+      this.cliLookup = { at: Date.now(), onPath };
+    }
+    return this.cliLookup.onPath;
+  }
+
   describe(): Record<string, unknown> {
-    const cli = Object.fromEntries(
-      CLI_RUNNERS.map(runner => [runner, (this.options.resolveCli ?? (r => resolveCliCommand(r)))(runner) !== null]),
-    );
     return {
       pid: process.pid,
       version: this.options.version ?? 'unknown',
       uptimeSeconds: Math.round((Date.now() - this.startedAt) / 1000),
       bridgeAddress: this.bridge.getAddress(),
       controlPort: this.control.getPort(),
-      cliAgentsOnPath: cli,
+      cliAgentsOnPath: this.cliAgentsOnPath(),
     };
   }
 }

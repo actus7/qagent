@@ -52,7 +52,8 @@ export interface BrowserPageLike {
   attachPuppeteer(): Promise<boolean>;
   detachPuppeteer(): Promise<void>;
   getCachedState(): PageState | null;
-  getState(useVision?: boolean, cacheClickableElementsHashes?: boolean): Promise<PageState>;
+  /** `settle = false` skips the wait for a quiet page, for re-reading a page that was just read. */
+  getState(useVision?: boolean, cacheClickableElementsHashes?: boolean, settle?: boolean): Promise<PageState>;
   navigateTo(url: string): Promise<void>;
   goBack(): Promise<void>;
   goForward(): Promise<void>;
@@ -60,12 +61,13 @@ export interface BrowserPageLike {
   getDomElementBySelector(selector: string, selectorMap?: Map<number, DOMElementNode>): DOMElementNode | null;
   isFileUploader(elementNode: DOMElementNode, maxDepth?: number, currentDepth?: number): boolean;
   clickBySelector(useVision: boolean, selector: string, elementNode?: DOMElementNode | null): Promise<void>;
+  /** Resolves true when the field hides what is typed, so the text must not be repeated in the result. */
   inputTextBySelector(
     useVision: boolean,
     selector: string,
     text: string,
     options?: { clearBeforeTyping?: boolean },
-  ): Promise<void>;
+  ): Promise<boolean | void>;
   sendKeys(keys: string): Promise<void>;
   scrollByDirection(direction: 'up' | 'down' | 'left' | 'right', pixels: number): Promise<void>;
   scrollIntoViewBySelector(selector: string): Promise<void>;
@@ -116,7 +118,8 @@ export interface BrowserPageLike {
   getPageFacts?(options: PageInfoOptions): Promise<PageFacts>;
   findProgressSignals?(): Promise<ProgressReport>;
   clickByTarget?(target: TargetSpec): Promise<string>;
-  inputTextByTarget?(target: TargetSpec, text: string, clearBeforeTyping: boolean): Promise<void>;
+  /** Same result as inputTextBySelector. */
+  inputTextByTarget?(target: TargetSpec, text: string, clearBeforeTyping: boolean): Promise<boolean | void>;
   getTextOf?(target?: TargetSpec): Promise<string>;
   waitForTarget?(target: TargetSpec, state: TargetState, timeoutMs: number): Promise<number>;
   listFrames?(): Promise<FrameSummary[]>;
@@ -153,6 +156,6 @@ export interface BrowserContextLike {
   closeTab(tabId: number): Promise<void>;
   getTabInfos(): Promise<TabInfo[]>;
   getCachedState(useVision?: boolean, cacheClickableElementsHashes?: boolean): Promise<BrowserState>;
-  getState(useVision?: boolean, cacheClickableElementsHashes?: boolean): Promise<BrowserState>;
+  getState(useVision?: boolean, cacheClickableElementsHashes?: boolean, settle?: boolean): Promise<BrowserState>;
   removeHighlight(): Promise<void>;
 }

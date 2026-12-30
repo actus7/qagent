@@ -3,6 +3,7 @@ import { t } from '@extension/i18n';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../event/types';
 import { Action } from './action';
+import { actionErrorResult, badUrlMessage } from './shared';
 import {
   backActionSchema,
   forwardActionSchema,
@@ -16,6 +17,8 @@ import {
 
 async function navigateToUrl(context: AgentContext, intent: string, url: string): Promise<ActionResult> {
   context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
+  const badUrl = badUrlMessage(url);
+  if (badUrl) return actionErrorResult(context, badUrl);
   await context.browserContext.navigateTo(url);
   const msg = t('act_goToUrl_ok', [url]);
   context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);

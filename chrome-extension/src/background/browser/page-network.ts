@@ -83,6 +83,14 @@ export function isIgnoredUrl(rawUrl: string): boolean {
   return false;
 }
 
+/** Identifies a repeated xhr/fetch call; null when it cannot be compared (its body is too large to be reported). */
+function repeatKeyOf(request: HTTPRequest): string | null {
+  if (request.resourceType() !== 'xhr' && request.resourceType() !== 'fetch') return null;
+  const body = request.postData();
+  if (body === undefined && request.hasPostData()) return null;
+  return JSON.stringify([request.method(), request.url(), body]);
+}
+
 type NetworkWaitConfig = Pick<BrowserContextConfig, 'waitForNetworkIdlePageLoadTime' | 'maximumWaitPageLoadTime'>;
 
 /**
@@ -92,6 +100,8 @@ type NetworkWaitConfig = Pick<BrowserContextConfig, 'waitForNetworkIdlePageLoadT
 export async function waitForStableNetwork(page: PuppeteerPage, config: NetworkWaitConfig): Promise<void> {
   // request -> time it started
   const pendingRequests = new Map<HTTPRequest, number>();
+  // Calls that already finished during this wait: the same call again is a poll, not loading
+  const finishedCalls = new Set<string>();
   // Start almost idle: a page with no new request in the first ~150 ms is already stable and must not pay the full idle window
   let lastActivity = Date.now() - Math.max(0, config.waitForNetworkIdlePageLoadTime * 1000 - 150);
 
@@ -129,6 +139,11 @@ export async function waitForStableNetwork(page: PuppeteerPage, config: NetworkW
       return;
     }
 
+    // A new document loads its data again, so nothing it asks for is a repeat
+    if (resourceType === 'document') finishedCalls.clear();
+    const repeatKey = repeatKeyOf(request);
+    if (repeatKey && finishedCalls.has(repeatKey)) return;
+
     pendingRequests.set(request, Date.now());
     lastActivity = Date.now();
   };
@@ -136,6 +151,12 @@ export async function waitForStableNetwork(page: PuppeteerPage, config: NetworkW
   // A failed/aborted request never gets a response; without this it would hold the wait until the maximum
   const onRequestDone = (request: HTTPRequest) => {
     if (pendingRequests.delete(request)) lastActivity = Date.now();
+  };
+
+  const onRequestFinished = (request: HTTPRequest) => {
+    const repeatKey = repeatKeyOf(request);
+    if (repeatKey) finishedCalls.add(repeatKey);
+    onRequestDone(request);
   };
 
   const onResponse = (response: HTTPResponse) => {
@@ -177,7 +198,7 @@ export async function waitForStableNetwork(page: PuppeteerPage, config: NetworkW
   page.on('request', onRequest);
   page.on('response', onResponse);
   page.on('requestfailed', onRequestDone);
-  page.on('requestfinished', onRequestDone);
+  page.on('requestfinished', onRequestFinished);
 
   try {
     const startTime = Date.now();
@@ -209,7 +230,7 @@ export async function waitForStableNetwork(page: PuppeteerPage, config: NetworkW
     page.off('request', onRequest);
     page.off('response', onResponse);
     page.off('requestfailed', onRequestDone);
-    page.off('requestfinished', onRequestDone);
+    page.off('requestfinished', onRequestFinished);
   }
   logger.debug(`Network stabilized for ${config.waitForNetworkIdlePageLoadTime} seconds`);
 }

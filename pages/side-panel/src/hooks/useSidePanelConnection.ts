@@ -25,6 +25,8 @@ interface UseSidePanelConnectionArgs {
   toAgentEvent: (message: ExecutionPortEventMessage) => AgentEvent | null;
   chatDebugModeRef: MutableRefObject<boolean>;
   isTaskRunningRef: MutableRefObject<boolean>;
+  /** Set while a sent message waits for its mode. */
+  cancelPendingRef: MutableRefObject<(() => void) | null>;
   setInputEnabled: (value: boolean) => void;
   setShowStopButton: (value: boolean) => void;
   setIsProcessingSpeech: (value: boolean) => void;
@@ -89,8 +91,22 @@ export const useSidePanelConnection = (args: UseSidePanelConnectionArgs) => {
         message: t('chat_browser_portDisconnected'),
       });
       latest.setBrowserFrame(null);
-      latest.resetRunState();
       latest.setIsProcessingSpeech(false);
+      // No task exists yet: the message falls back to the local rule, connects again and starts it.
+      if (latest.cancelPendingRef.current) return;
+      if (latest.isTaskRunningRef.current) {
+        // Shown at once and not saved: the background saves its own copy when it starts again.
+        latest.appendMessage(
+          {
+            actor: Actors.SYSTEM,
+            content: t('bg_task_interruptedByRestart'),
+            kind: 'interrupted',
+            timestamp: Date.now(),
+          },
+          null,
+        );
+      }
+      latest.resetRunState();
       latest.setInputEnabled(true);
       latest.setShowStopButton(false);
     },
@@ -202,9 +218,7 @@ export const useSidePanelConnection = (args: UseSidePanelConnectionArgs) => {
             portRef.current.postMessage({ type: 'heartbeat' });
           } catch (error) {
             console.error('Heartbeat failed:', error);
-            handleConnectionLost(
-              `heartbeat failed: ${error instanceof Error ? error.message : String(error)}`,
-            );
+            handleConnectionLost(`heartbeat failed: ${error instanceof Error ? error.message : String(error)}`);
           }
         } else {
           handleConnectionLost('heartbeat found no open port');

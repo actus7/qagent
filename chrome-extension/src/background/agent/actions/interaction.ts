@@ -1,7 +1,7 @@
 import { ActionResult, type AgentContext } from '@src/background/agent/types';
 import { t } from '@extension/i18n';
 import type { z } from 'zod';
-import { wrapUntrustedContent } from '../messages/utils';
+import { untrustedInlineText, wrapUntrustedContent } from '../messages/utils';
 import { Actors, ExecutionState } from '../event/types';
 import { Action } from './action';
 import { isCompletedDownload } from '../../services/downloads';
@@ -20,6 +20,28 @@ import {
   typeActionSchema,
   uploadFileActionSchema,
 } from './schemas';
+
+const TAB_URL_MAX_CHARS = 200;
+
+/**
+ * Moves to the tab a click opened and returns the note about it ('' when none opened). The click already happened, so
+ * a tab that closed itself or cannot be automated is part of the note, never a failure the model would retry.
+ */
+async function followNewTab(context: AgentContext, tabsBefore: Set<number>): Promise<string> {
+  const { browserContext } = context;
+  const newTabId = [...(await browserContext.getAllTabIds())].find(id => !tabsBefore.has(id));
+  if (newTabId === undefined) return '';
+  let switched = true;
+  try {
+    await browserContext.switchTab(newTabId);
+  } catch (error) {
+    switched = false;
+    logger.warning('Could not switch to the tab the click opened', newTabId, error);
+  }
+  const tab = (await browserContext.getTabInfos()).find(info => info.id === newTabId);
+  const url = untrustedInlineText(tab?.url || 'about:blank', TAB_URL_MAX_CHARS);
+  return ` - ${t(switched ? 'act_click_newTabOpened' : 'act_click_newTabNotUsable', [String(newTabId), url])}`;
+}
 
 async function clickBySelector(context: AgentContext, selector: string, intent: string): Promise<ActionResult> {
   context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
@@ -51,20 +73,8 @@ async function clickBySelector(context: AgentContext, selector: string, intent: 
     await page.clickBySelector(context.options.useVision, resolved.selector, elementNode);
 
     const elementText = elementNode?.getAllTextTillNextClickableElement(2) || normalizedSelector;
-    let msg = t('act_click_ok', [normalizedSelector, elementText]);
+    const msg = t('act_click_ok', [normalizedSelector, elementText]) + (await followNewTab(context, initialTabIds));
     logger.info(msg);
-
-    // TODO: could be optimized by chrome extension tab api
-    const currentTabIds = await context.browserContext.getAllTabIds();
-    if (currentTabIds.size > initialTabIds.size) {
-      const newTabMsg = t('act_click_newTabOpened');
-      msg += ` - ${newTabMsg}`;
-      logger.info(newTabMsg);
-      const newTabId = Array.from(currentTabIds).find(id => !initialTabIds.has(id));
-      if (newTabId) {
-        await context.browserContext.switchTab(newTabId);
-      }
-    }
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
   } catch (error) {
@@ -82,6 +92,9 @@ interface WriteLocator {
   target?: TargetSpec;
 }
 
+// Fixed length, so the mask does not tell how long the password is
+const typedText = (text: string, isPassword: boolean | void) => (isPassword ? '••••••••' : text);
+
 async function writeText(
   context: AgentContext,
   locator: WriteLocator,
@@ -94,12 +107,13 @@ async function writeText(
 
   if (locator.target) {
     if (!page.inputTextByTarget) return engineUnsupportedResult(context);
+    let isPassword: boolean | void;
     try {
-      await page.inputTextByTarget(locator.target, text, clearBeforeTyping);
+      isPassword = await page.inputTextByTarget(locator.target, text, clearBeforeTyping);
     } catch (error) {
       return actionFailedResult(context, error);
     }
-    const msg = t('act_inputText_ok', [text, describeTargetSpec(locator.target)]);
+    const msg = t('act_inputText_ok', [typedText(text, isPassword), describeTargetSpec(locator.target)]);
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });
   }
@@ -112,11 +126,11 @@ async function writeText(
   if ('error' in resolved) {
     return actionErrorResult(context, resolved.error);
   }
-  await page.inputTextBySelector(context.options.useVision, resolved.selector, text, {
+  const isPassword = await page.inputTextBySelector(context.options.useVision, resolved.selector, text, {
     clearBeforeTyping,
   });
 
-  const msg = t('act_inputText_ok', [text, normalizedSelector]);
+  const msg = t('act_inputText_ok', [typedText(text, isPassword), normalizedSelector]);
   context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
   return new ActionResult({ extractedContent: msg, includeInMemory: true });
 }
@@ -126,13 +140,16 @@ async function clickByTarget(context: AgentContext, target: TargetSpec, intent: 
   const page = await context.browserContext.getCurrentPage();
   if (!page.clickByTarget) return engineUnsupportedResult(context);
   let hit: string;
+  let newTabNote: string;
   try {
+    const initialTabIds = await context.browserContext.getAllTabIds();
     hit = await page.clickByTarget(target);
+    newTabNote = await followNewTab(context, initialTabIds);
   } catch (error) {
     return actionFailedResult(context, error);
   }
   // The hit text is page content, so it is wrapped like the other page-derived text the model reads.
-  const msg = t('act_clickTarget_hit', [describeTargetSpec(target), wrapUntrustedContent(hit)]);
+  const msg = t('act_clickTarget_hit', [describeTargetSpec(target), wrapUntrustedContent(hit)]) + newTabNote;
   context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
   return new ActionResult({ extractedContent: msg, includeInMemory: true });
 }

@@ -79,6 +79,17 @@ describe('recoverInterruptedTask', () => {
     expect(addNotice).toHaveBeenCalledWith('session-1', expect.any(String));
   });
 
+  it('leaves the memory of the last task alone when a chat answer was interrupted', async () => {
+    await saveRunningTask({ ...runningRecord, mode: 'chat' });
+    const saveMemory = vi.fn(async () => {});
+    const addNotice = vi.fn(async () => {});
+
+    await recoverInterruptedTask({ saveMemory, addNotice });
+
+    expect(saveMemory).not.toHaveBeenCalled();
+    expect(addNotice).toHaveBeenCalledOnce();
+  });
+
   it('does nothing when no task was running', async () => {
     const saveMemory = vi.fn(async () => {});
     const addNotice = vi.fn(async () => {});

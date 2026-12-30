@@ -222,7 +222,6 @@ export function createChatHistoryStorage(): ChatHistoryStorage {
         title,
         createdAt: currentTime,
         updatedAt: currentTime,
-        messageCount: 0,
       };
 
       // Add session metadata to the index
@@ -295,7 +294,6 @@ export function createChatHistoryStorage(): ChatHistoryStorage {
               return {
                 ...session,
                 updatedAt: getCurrentTimestamp(),
-                messageCount: session.messageCount + 1,
               };
             }
             return session;
@@ -332,14 +330,13 @@ export function createChatHistoryStorage(): ChatHistoryStorage {
 
       if (!removed) return; // Message not found
 
-      // Update the session's metadata (updatedAt timestamp and messageCount)
+      // Update the session's metadata (updatedAt timestamp)
       await chatSessionsMetaStorage.set(prevSessions => {
         return prevSessions.map(session => {
           if (session.id === sessionId) {
             return {
               ...session,
               updatedAt: getCurrentTimestamp(),
-              messageCount: Math.max(0, session.messageCount - 1),
             };
           }
           return session;

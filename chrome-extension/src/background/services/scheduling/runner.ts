@@ -2,6 +2,7 @@ import { Actors, chatHistoryStore, computeNextRunAt, scheduledTasksStore } from 
 import type { ScheduledTask, ScheduleRun, ScheduleRunOutcome } from '@extension/storage';
 import type { SidePanelTaskCommand } from '@extension/shared';
 import { ExecutionState } from '../../agent/event/types';
+import { waitForTabReady } from '../../browser/tab-ready';
 import { createLogger } from '../../log';
 import { isBrowserBusy, runAssistantTask } from '../../task/taskRunner';
 import { decideScheduledRun } from './decision';
@@ -19,17 +20,17 @@ export interface ScheduleRunDeps {
   /** Creates the chat session that holds the run and stores the prompt as its first user message. */
   createSession: (title: string, prompt: string) => Promise<string>;
   openStartTab: (url: string) => Promise<number>;
-  /** Runs the task through the side panel's pipeline and resolves with the terminal state, or null. */
-  startTask: (command: SidePanelTaskCommand) => Promise<string | null>;
+  /** Runs the task through the side panel's pipeline and resolves with the terminal state (or null) and its details. */
+  startTask: (command: SidePanelTaskCommand) => Promise<{ state: string | null; details: string }>;
   syncAlarms: () => Promise<void>;
   now: () => number;
 }
 
 /** Maps a terminal execution state to a run outcome. Pauses and missing states count as cancelled. */
-export function outcomeForState(state: string | null): { outcome: ScheduleRunOutcome; detail: string } {
-  if (state === ExecutionState.TASK_OK) return { outcome: 'completed', detail: 'concluída' };
-  if (state === ExecutionState.TASK_FAIL) return { outcome: 'failed', detail: 'falhou' };
-  return { outcome: 'cancelled', detail: 'cancelada' };
+export function outcomeForState(state: string | null): ScheduleRunOutcome {
+  if (state === ExecutionState.TASK_OK) return 'completed';
+  if (state === ExecutionState.TASK_FAIL) return 'failed';
+  return 'cancelled';
 }
 
 /** Runs one schedule now. Skipped and blocked runs are recorded and the schedule still advances. */
@@ -54,14 +55,15 @@ export async function runScheduledTaskWith(id: string, deps: ScheduleRunDeps): P
       tabId = await deps.openStartTab(task.startUrl);
       tabIds.push(tabId);
     }
-    const state = await deps.startTask({
+    const { state, details } = await deps.startTask({
       task: task.prompt,
       taskId: sessionId,
       tabId,
       options: { mode: task.mode, tabIds },
     });
-    const { outcome, detail } = outcomeForState(state);
-    run = { at: deps.now(), outcome, sessionId, detail };
+    const outcome = outcomeForState(state);
+    // The answer of a completed run is in its chat; the detail only says why a run did not complete.
+    run = { at: deps.now(), outcome, sessionId, detail: outcome === 'completed' ? '' : details };
   } catch (error) {
     logger.error(`Scheduled task ${id} failed to run:`, error);
     const detail = error instanceof Error ? error.message : 'erro desconhecido';
@@ -89,23 +91,6 @@ async function finishRun(task: ScheduledTask, run: ScheduleRun, deps: ScheduleRu
   await deps.syncAlarms();
 }
 
-async function waitForTabLoad(tabId: number): Promise<void> {
-  const tab = await chrome.tabs.get(tabId);
-  if (tab.status === 'complete') return;
-  await new Promise<void>(resolve => {
-    const finish = () => {
-      chrome.tabs.onUpdated.removeListener(onUpdated);
-      clearTimeout(timer);
-      resolve();
-    };
-    const onUpdated = (updatedId: number, info: chrome.tabs.OnUpdatedInfo) => {
-      if (updatedId === tabId && info.status === 'complete') finish();
-    };
-    const timer = setTimeout(finish, TAB_LOAD_TIMEOUT_MS);
-    chrome.tabs.onUpdated.addListener(onUpdated);
-  });
-}
-
 function defaultScheduleRunDeps(): ScheduleRunDeps {
   return {
     getTask: id => scheduledTasksStore.getTask(id),
@@ -120,18 +105,18 @@ function defaultScheduleRunDeps(): ScheduleRunDeps {
     openStartTab: async url => {
       const tab = await chrome.tabs.create({ url, active: false });
       if (tab.id === undefined) throw new Error('Não foi possível abrir a aba inicial.');
-      await waitForTabLoad(tab.id);
+      await waitForTabReady(tab.id, TAB_LOAD_TIMEOUT_MS);
       return tab.id;
     },
     startTask: async command => {
-      let finalState: string | null = null;
+      let result: { state: string | null; details: string } = { state: null, details: '' };
       await runAssistantTask(command, undefined, {
         origin: 'schedule',
-        onFinished: state => {
-          finalState = state;
+        onFinished: (state, details) => {
+          result = { state, details };
         },
       });
-      return finalState;
+      return result;
     },
     syncAlarms: () => syncScheduleAlarms(),
     now: () => Date.now(),

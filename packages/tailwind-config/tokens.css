@@ -19,7 +19,7 @@
   --secondary: #eeede9;
   --secondary-foreground: #55524c;
   --muted: #f0efeb;
-  --muted-foreground: #77736d;
+  --muted-foreground: #6b6761;
   --accent: #ece9e2;
   --accent-foreground: #302e2b;
   --destructive: #c4413a;
@@ -78,6 +78,8 @@ textarea {
 input:not([type='checkbox']):not([type='radio']):not([type='range'])::placeholder,
 textarea::placeholder {
   color: var(--muted-foreground);
+  /* the dark theme sets a fill colour on the field, which would win over the placeholder colour */
+  -webkit-text-fill-color: var(--muted-foreground);
   opacity: 1;
 }
 

@@ -39,6 +39,14 @@ class FakeSocket {
   }
 }
 
+const sessionSet = vi.fn<(items: { mcpBridgeStatus: Record<string, unknown> }) => Promise<void>>(async () => undefined);
+/** The connection states published for the options page, without their timestamps. */
+const publishedStatuses = () =>
+  sessionSet.mock.calls.map(([items]) => ({
+    connected: items.mcpBridgeStatus.connected,
+    reason: items.mcpBridgeStatus.reason,
+  }));
+
 const alarms = {
   create: vi.fn(),
   clear: vi.fn(async () => true),
@@ -48,10 +56,11 @@ const alarms = {
 function stubChrome(): void {
   alarms.create.mockClear();
   alarms.clear.mockClear();
+  sessionSet.mockClear();
   vi.stubGlobal('chrome', {
     runtime: { getManifest: () => ({ version: '0.0.0' }) },
     alarms,
-    storage: { session: { set: vi.fn(async () => undefined) } },
+    storage: { session: { set: sessionSet } },
   });
 }
 
@@ -65,8 +74,8 @@ function openSocket(socket: FakeSocket): string {
   return (JSON.parse(socket.sent[0]) as { nonce: string }).nonce;
 }
 
-async function challengeFrame(helloNonce: string): Promise<string> {
-  const proof = await computeBridgeProof(TOKEN, MCP_BRIDGE_SERVER_PROOF_LABEL, helloNonce, SERVER_NONCE);
+async function challengeFrame(helloNonce: string, serverToken = TOKEN): Promise<string> {
+  const proof = await computeBridgeProof(serverToken, MCP_BRIDGE_SERVER_PROOF_LABEL, helloNonce, SERVER_NONCE);
   return JSON.stringify({ type: 'challenge', nonce: SERVER_NONCE, proof });
 }
 
@@ -74,7 +83,10 @@ describe('McpBridgeClient handshake frames', () => {
   beforeEach(() => {
     FakeSocket.instances = [];
     vi.stubGlobal('WebSocket', FakeSocket);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 426 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 426 })),
+    );
     stubChrome();
   });
 
@@ -199,5 +211,68 @@ describe('McpBridgeClient reconnect', () => {
     client.stop();
 
     expect(alarms.clear).toHaveBeenCalledWith(RECONNECT_ALARM_NAME);
+  });
+});
+
+describe('McpBridgeClient published status', () => {
+  let probe: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    FakeSocket.instances = [];
+    probe = vi.fn(async () => new Response(null, { status: 426 }));
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('fetch', probe);
+    stubChrome();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('says once that no daemon answers, however many times it retries', async () => {
+    probe.mockRejectedValue(new TypeError('Failed to fetch'));
+    const client = new McpBridgeClient();
+    client.apply(CONFIG);
+    await settle();
+    client.wake();
+    await settle();
+
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(publishedStatuses()).toEqual([{ connected: false, reason: 'offline' }]);
+    client.stop();
+  });
+
+  it('says that the token differs when the daemon proves another token', async () => {
+    const client = new McpBridgeClient();
+    client.apply(CONFIG);
+    await settle();
+    const socket = FakeSocket.instances[0];
+    const helloNonce = openSocket(socket);
+    socket.onmessage?.({ data: await challengeFrame(helloNonce, 'another-token-0123456789-abcdefghijkl') });
+    await settle();
+
+    expect(publishedStatuses()).toEqual([{ connected: false, reason: 'token' }]);
+    client.stop();
+  });
+
+  it('drops the reason once connected', async () => {
+    probe.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const client = new McpBridgeClient();
+    client.apply(CONFIG);
+    await settle();
+    client.wake();
+    await settle();
+    const socket = FakeSocket.instances[0];
+    const helloNonce = openSocket(socket);
+    socket.onmessage?.({ data: await challengeFrame(helloNonce) });
+    await settle();
+    socket.onmessage?.({ data: JSON.stringify({ type: 'ready' }) });
+    await settle();
+
+    expect(publishedStatuses()).toEqual([
+      { connected: false, reason: 'offline' },
+      { connected: true, reason: undefined },
+    ]);
+    client.stop();
   });
 });

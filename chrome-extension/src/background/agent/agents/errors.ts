@@ -1,11 +1,3 @@
-export const LLM_FORBIDDEN_ERROR_MESSAGE =
-  'Acesso negado (403 Forbidden). Por favor verifique:\n\n1. Sua chave de API tem as permissões necessárias\n\n2. Para Ollama: Defina OLLAMA_ORIGINS=chrome-extension://* \nveja https://github.com/ollama/ollama/blob/main/docs/faq.md';
-
-export const EXTENSION_CONFLICT_ERROR_MESSAGE = `
-  Não é possível acessar uma URL chrome-extension:// de uma extensão diferente.
-  
-  Isso provavelmente se deve a extensões conflitantes. Por favor, use o QAgent em um novo perfil.`;
-
 /**
  * Custom error class for chat model authentication errors
  */
@@ -390,8 +382,8 @@ export function classifyModelError(error: unknown): Error | undefined {
   if (isBadRequestError(error)) return new ChatModelBadRequestError(message, error);
   if (isAbortedError(error)) return new RequestCancelledError(message);
   if (error instanceof ExtensionConflictError) return error;
-  if (isExtensionConflictError(error)) return new ExtensionConflictError(EXTENSION_CONFLICT_ERROR_MESSAGE, error);
-  if (isForbiddenError(error)) return new ChatModelForbiddenError(LLM_FORBIDDEN_ERROR_MESSAGE, error);
+  if (isExtensionConflictError(error)) return new ExtensionConflictError(message, error);
+  if (isForbiddenError(error)) return new ChatModelForbiddenError(message, error);
   return undefined;
 }
 
@@ -417,6 +409,8 @@ export function describeModelError(error: unknown, translate: (key: ModelErrorKe
   if (/failed to fetch|fetch failed|econnrefused|enotfound|networkerror|network error/.test(lower)) {
     return translate('bg_errors_modelUnreachable');
   }
+  if (status !== undefined && status >= 500) return translate('bg_errors_modelServer');
+  if (isExtensionConflictError(error)) return translate('bg_errors_extensionConflict');
   return message.replace(TROUBLESHOOTING_SUFFIX, '').trim();
 }
 
@@ -425,7 +419,9 @@ export type ModelErrorKey =
   | 'bg_errors_modelForbidden'
   | 'bg_errors_modelRateLimit'
   | 'bg_errors_modelNotFound'
-  | 'bg_errors_modelUnreachable';
+  | 'bg_errors_modelUnreachable'
+  | 'bg_errors_modelServer'
+  | 'bg_errors_extensionConflict';
 
 /**
  * Whether another model could succeed where this call failed: anything except the user cancelling or pausing

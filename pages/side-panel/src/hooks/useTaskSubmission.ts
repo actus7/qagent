@@ -17,6 +17,7 @@ interface UseTaskSubmissionArgs {
   copy: ReturnType<typeof assistantCopy>;
   connection: SidePanelConnection;
   sessionIdRef: MutableRefObject<string | null>;
+  cancelPendingRef: MutableRefObject<(() => void) | null>;
   appendMessage: AppendMessage;
   handleCommand: (command: string) => Promise<boolean>;
   runState: TaskRunState;
@@ -50,6 +51,7 @@ export const useTaskSubmission = ({
   copy,
   connection,
   sessionIdRef,
+  cancelPendingRef,
   appendMessage,
   handleCommand,
   runState,
@@ -97,6 +99,8 @@ export const useTaskSubmission = ({
     text: string,
     displayText?: string,
     attachments: AssistantAttachment[] = [],
+    /** Skips the classification when the user already chose what to do. */
+    forcedMode?: AssistantMode,
   ): Promise<boolean> => {
     const trimmedText = text.trim();
 
@@ -117,8 +121,18 @@ export const useTaskSubmission = ({
       if (!tabId) {
         throw new Error(t('errors_noActiveTab'));
       }
+      // Checked before the message is saved: the text goes back to the composer, and a retry must not repeat it.
+      if (
+        workspace.selectedTabs.length === 0 &&
+        (forcedMode ?? inferMode(trimmedText, lastModeRef.current)) === 'act'
+      ) {
+        throw new Error(copy.noActive);
+      }
       setInputEnabled(false);
       setShowStopButton(true);
+      const stopped = new Promise<null>(resolve => {
+        cancelPendingRef.current = () => resolve(null);
+      });
 
       // The message shows before the mode is classified: classifying can wait on a model call, and the user must
       // see their message at once.
@@ -134,7 +148,17 @@ export const useTaskSubmission = ({
         sessionIdRef.current,
       );
 
-      const mode = await requestMode(trimmedText, lastModeRef.current, workspace.modelAgent);
+      const mode = await Promise.race([
+        stopped,
+        forcedMode ?? requestMode(trimmedText, lastModeRef.current, workspace.modelAgent),
+      ]);
+      cancelPendingRef.current = null;
+      if (mode === null) {
+        setInputEnabled(true);
+        setShowStopButton(false);
+        void appendMessage({ actor: Actors.SYSTEM, content: t('bg_task_interrupted'), timestamp: Date.now() });
+        return true;
+      }
       if (mode === 'act' && workspace.selectedTabs.length === 0) throw new Error(copy.noActive);
       lastModeRef.current = mode;
       workspace.setMode(mode);
@@ -152,6 +176,7 @@ export const useTaskSubmission = ({
       ensureConnection();
       await dispatchTask(taskId, text, tabId, attachments, mode);
     } catch (err) {
+      cancelPendingRef.current = null;
       console.error('Task error', errorText(err));
       appendMessage({
         actor: Actors.SYSTEM,
@@ -167,6 +192,10 @@ export const useTaskSubmission = ({
   };
 
   const handleStopTask = async () => {
+    if (cancelPendingRef.current) {
+      cancelPendingRef.current();
+      return;
+    }
     try {
       setIsStopping(true);
       ensureConnection();

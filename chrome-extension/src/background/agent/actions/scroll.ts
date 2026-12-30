@@ -3,7 +3,7 @@ import { t } from '@extension/i18n';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../event/types';
 import { Action } from './action';
-import { resolveActionIndex } from './element-resolver';
+import { resolveActionIndex, resolveActionSelector } from './element-resolver';
 import { actionErrorResult, logger } from './shared';
 import {
   nextPageActionSchema,
@@ -36,7 +36,9 @@ export function createScrollIntoViewAction(context: AgentContext) {
     const intent = input.intent || `Scroll ${input.selector} into view`;
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
     const page = await context.browserContext.getCurrentPage();
-    await page.scrollIntoViewBySelector(input.selector);
+    const resolved = await resolveActionSelector(context, page, input.selector);
+    if ('error' in resolved) return actionErrorResult(context, resolved.error);
+    await page.scrollIntoViewBySelector(resolved.selector);
     const msg = `Scrolled ${input.selector} into view`;
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);
     return new ActionResult({ extractedContent: msg, includeInMemory: true });

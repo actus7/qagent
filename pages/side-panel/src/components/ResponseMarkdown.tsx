@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { ComponentProps } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { splitMarkdownBlocks } from '../lib/markdown-blocks';
 
 const plugins = [remarkGfm];
 // Module constants: a new `components` object per render made react-markdown re-parse the whole answer each time
@@ -23,12 +24,21 @@ const components: ComponentProps<typeof ReactMarkdown>['components'] = {
   ),
 };
 
+const MarkdownBlock = memo(function MarkdownBlock({ content }: { content: string }) {
+  return (
+    <ReactMarkdown remarkPlugins={plugins} components={components}>
+      {content}
+    </ReactMarkdown>
+  );
+});
+
 function ResponseMarkdown({ content }: { content: string }) {
   return (
     <div className="assistant-markdown">
-      <ReactMarkdown remarkPlugins={plugins} components={components}>
-        {content}
-      </ReactMarkdown>
+      {splitMarkdownBlocks(content).map((block, index) => (
+        // eslint-disable-next-line @eslint-react/no-array-index-key -- a streamed answer only appends blocks
+        <MarkdownBlock key={index} content={block} />
+      ))}
     </div>
   );
 }

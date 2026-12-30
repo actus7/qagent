@@ -20,6 +20,11 @@ describe('Chromium manifest', () => {
     expect(manifest.permissions).toEqual(expect.arrayContaining(['debugger', 'tabGroups', 'sidePanel']));
     expect(manifest.sidebar_action).toBeUndefined();
   });
+
+  it('runs the content script in the top frame only, since nothing in it works in an iframe', async () => {
+    const manifest = await loadManifest(false);
+    expect(manifest.content_scripts?.map(script => script.all_frames ?? false)).toEqual([false]);
+  });
 });
 
 describe('Firefox manifest transform', () => {

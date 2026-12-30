@@ -277,6 +277,15 @@
   "chat_bookmarks_delete": {
     "message": "Excluir favorito"
   },
+  "chat_bookmarks_deleteConfirm": {
+    "message": "Excluir o favorito \"$TITLE$\"? Esta ação não pode ser desfeita.",
+    "placeholders": {
+      "title": {
+        "content": "$1",
+        "example": "Example prompt"
+      }
+    }
+  },
   "chat_replay_starting": {
     "message": "Iniciando reprodução da tarefa:\n\n\"$TASK$\"",
     "placeholders": {
@@ -774,6 +783,30 @@
   "exec_errors_loopDetected": {
     "message": "Loop de navegação detectado. Refine a tarefa com instruções mais específicas."
   },
+  "exec_step_start": {
+    "message": "Analisando a página…"
+  },
+  "exec_step_ok": {
+    "message": "Etapa concluída"
+  },
+  "exec_step_cancel": {
+    "message": "Etapa interrompida"
+  },
+  "exec_step_fail": {
+    "message": "A etapa falhou: $ERROR_MESSAGE$",
+    "placeholders": {
+      "error_message": {
+        "content": "$1",
+        "example": "Tempo de conexão esgotado"
+      }
+    }
+  },
+  "exec_plan_start": {
+    "message": "Planejando os próximos passos…"
+  },
+  "exec_task_start": {
+    "message": "Preparando a tarefa…"
+  },
   "exec_task_cancel": {
     "message": "Tarefa cancelada"
   },
@@ -879,8 +912,42 @@
       }
     }
   },
+  "act_click_newTabNotUsable": {
+    "message": "Abriu a aba $ID$ ($URL$), que se fechou sozinha ou não pode ser automatizada. Continua na aba anterior",
+    "placeholders": {
+      "id": { "content": "$1", "example": "12" },
+      "url": { "content": "$2", "example": "https://example.com" }
+    }
+  },
+  "act_snapshot_below": {
+    "message": "[Só o que está na tela foi listado. A página continua $PIXELS$ px abaixo: role para baixo e tire outro snapshot, ou aja direto com um target {text}]",
+    "placeholders": { "pixels": { "content": "$1", "example": "640" } }
+  },
+  "act_snapshot_more": {
+    "message": "[Elementos antes de [$NEXT$] de $TOTAL$ mostrados. Para continuar, tire o snapshot com start_index=$NEXT$, ou aja direto com um target {text}]",
+    "placeholders": {
+      "next": { "content": "$1", "example": "198" },
+      "total": { "content": "$2", "example": "300" }
+    }
+  },
+  "act_errors_badUrl": {
+    "message": "Não é possível abrir \"$URL$\". Informe o endereço completo, com http:// ou https://, de uma página comum, ex.: $EXAMPLE$",
+    "placeholders": {
+      "url": { "content": "$1", "example": "example.com" },
+      "example": { "content": "$2", "example": "https://example.com" }
+    }
+  },
+  "act_errors_tabNotInTask": {
+    "message": "A aba $ID$ não foi incluída na tarefa. Liste as abas e use uma delas",
+    "placeholders": { "id": { "content": "$1", "example": "12" } }
+  },
+  "act_errors_tabNotAutomatable": {
+    "message": "O navegador não permite automatizar esta página. Use uma aba com uma página http ou https"
+  },
+  "act_errors_noTabSelected": { "message": "Selecione uma aba para executar a tarefa." },
+  "act_errors_noUsableTab": { "message": "Nenhuma aba disponível para continuar a tarefa." },
   "act_errors_elementNotExist": {
-    "message": "Elemento com índice $INDEX$ não existe - tente novamente ou use ações alternativas",
+    "message": "O elemento $INDEX$ não está no último snapshot, então nada foi feito. Escolha um elemento de um novo snapshot (MCP: page_snapshot) ou use um target {text}",
     "placeholders": {
       "index": {
         "content": "$1",
@@ -920,7 +987,11 @@
     }
   },
   "act_click_newTabOpened": {
-    "message": "Nova aba aberta - mudando para ela"
+    "message": "Abriu a aba $ID$ e mudou para ela: $URL$",
+    "placeholders": {
+      "id": { "content": "$1", "example": "12" },
+      "url": { "content": "$2", "example": "https://example.com" }
+    }
   },
   "act_inputText_start": {
     "message": "Inserir texto no índice $INDEX$",
@@ -1232,6 +1303,9 @@
   "settings_title": {
     "message": "Configurações"
   },
+  "settings_close_a11y": {
+    "message": "Fechar configurações"
+  },
   "settings_language": {
     "message": "Idioma"
   },
@@ -1393,6 +1467,12 @@
   "bg_assistant_emptyResponse": {
     "message": "O provedor retornou uma resposta vazia."
   },
+  "bg_assistant_tabNotReadable": {
+    "message": "Uma das abas selecionadas não permite leitura. Remova-a do contexto."
+  },
+  "bg_assistant_pageReadFailed": {
+    "message": "Não foi possível ler a página selecionada."
+  },
   "bg_task_noModel": {
     "message": "Configure um modelo nas configurações para continuar."
   },
@@ -1404,6 +1484,9 @@
   },
   "bg_task_busy": {
     "message": "Aguarde a tarefa atual terminar ou interrompa a execução."
+  },
+  "bg_task_pauseUnsupported": {
+    "message": "O agente CLI não pode ser pausado e continua trabalhando. Use Parar para encerrar a tarefa."
   },
   "bg_errors_debuggerConflict": {
     "message": "Outra extensão ou o DevTools está controlando esta aba. Feche o DevTools ou desative a outra extensão e tente novamente."
@@ -1437,6 +1520,12 @@
   },
   "bg_errors_modelUnreachable": {
     "message": "Não foi possível conectar ao provedor do modelo. Verifique sua conexão e a URL base do provedor."
+  },
+  "bg_errors_modelServer": {
+    "message": "O provedor do modelo está com problemas. Tente de novo em alguns minutos ou escolha outro modelo."
+  },
+  "bg_errors_extensionConflict": {
+    "message": "Outra extensão está bloqueando o acesso a esta página. Desative-a ou use o QAgent em um novo perfil do navegador."
   },
   "act_requestUserTakeover_start": {
     "message": "Aguardando você: $REASON$",
@@ -1517,7 +1606,7 @@
     }
   },
   "act_errors_elementChanged": {
-    "message": "O elemento $INDEX$ mudou ou sumiu desde a leitura da página. Use o novo estado da página para escolher o elemento de novo",
+    "message": "O elemento $INDEX$ mudou ou sumiu desde a leitura da página, então nada foi feito. Escolha-o de novo em um novo snapshot (MCP: page_snapshot) ou use um target {text}",
     "placeholders": {
       "index": {
         "content": "$1",
@@ -1880,12 +1969,12 @@
     "message": "Configurar um agente"
   },
   "options_mcp_setup_desc": {
-    "message": "Copia instruções com o token e a porta. Cole no chat do Claude Code ou Codex e o agente configura a ponte e o servidor MCP sozinho."
+    "message": "Ativa a ponte, cria um token se não houver e copia instruções com o token e a porta. Cole no chat do Claude Code ou do Codex e o agente faz o resto."
   },
   "options_mcp_setup_copy": {
     "message": "Copiar instruções"
   },
-  "options_mcp_setupPrompt": { "message": "Configure a ponte do QAgent neste computador para que você possa controlar meu navegador pela extensão QAgent.\n\n1. Se o comando `qagent` não existir, instale-o a partir da raiz do repositório QAgent: `pnpm -F @qagent/bridge build` e depois `npm install -g ./packages/bridge`.\n2. Salve o token compartilhado: defina o campo \"token\" de ~/.qagent/config.json como $TOKEN$ (crie o arquivo se preciso; mantenha os outros campos).\n3. O daemon inicia sozinho quando o Claude Code ou o Codex abre o servidor MCP (`qagent mcp`) e fica em segundo plano. Depois rode `qagent status` e confirme que \"extensionConnected\" é true.\n4. Registre o servidor MCP, se ainda não estiver registrado: `claude mcp add qagent -- qagent mcp` (no Windows: `claude mcp add qagent -- cmd /c qagent mcp`, pelo PowerShell ou cmd, porque o Git Bash converte `/c` em caminho). Para o Codex: `codex mcp add qagent -- qagent mcp`.\n5. Me avise para reiniciar esta sessão, para que as ferramentas qagent carreguem. Depois use-as (page_info, page_click, page_fill, qagent_run_task...) para controlar o navegador.", "placeholders": { "token": { "content": "$1", "example": "a1b2…" } } },
+  "options_mcp_setupPrompt": { "message": "Configure a ponte do QAgent neste computador para que você possa controlar meu navegador pela extensão QAgent. Siga os passos nesta ordem.\n\n1. Se o comando `qagent` não existir, instale-o a partir da raiz do repositório QAgent: `pnpm -F @qagent/bridge build` e depois `npm install -g ./packages/bridge`.\n2. Rode `qagent stop` antes de trocar o token: um daemon em execução mantém o token antigo. Se não houver daemon em execução, tudo bem.\n3. Salve o token compartilhado: defina o campo \"token\" de ~/.qagent/config.json como $TOKEN$ (crie o arquivo se preciso; mantenha os outros campos).\n4. Registre o servidor MCP na CLI em que você está rodando.\n   - Claude Code: remova um registro antigo com `claude mcp remove qagent` (um erro só indica que não havia nenhum) e depois rode `claude mcp add qagent$CLAUDE_ENV$ -- qagent mcp`. No Windows, rode `claude mcp add qagent$CLAUDE_ENV$ -- cmd /c qagent mcp` pelo PowerShell ou cmd, porque o Git Bash converte `/c` em caminho.\n   - Codex: `codex mcp add qagent$CODEX_ENV$ -- qagent mcp` (substitui um registro antigo).\n5. Me avise para reiniciar esta sessão, e qualquer outra sessão aberta que use o qagent, para que as ferramentas carreguem. A nova sessão inicia o daemon em segundo plano; não rode `qagent start`, que fica preso ao terminal.\n6. Depois de reiniciar, chame qagent_get_status (ou rode `qagent status`) e confirme que a extensão está conectada. Pode levar até 30 segundos. Então controle o navegador com as ferramentas qagent (page_snapshot, page_click, page_fill, qagent_run_task...).", "placeholders": { "token": { "content": "$1", "example": "a1b2…" }, "claude_env": { "content": "$2", "example": " -e QAGENT_MCP_PORT=9333" }, "codex_env": { "content": "$3", "example": " --env QAGENT_MCP_PORT=9333" } } },
   "act_host_start": {
     "message": "Executando $LABEL$",
     "placeholders": {
@@ -1938,14 +2027,39 @@
   "options_mcp_status_disconnected": {
     "message": "Não conectada"
   },
+  "options_mcp_status_off": {
+    "message": "Desligada. Use \"Copiar instruções\" para configurar um agente."
+  },
+  "options_mcp_status_offline": {
+    "message": "Não conectada: nenhum daemon do QAgent responde na porta $PORT$. Ele inicia quando o Claude Code ou o Codex abre com o qagent configurado, e o QAgent se conecta sozinho. Ainda não configurou? Use \"Copiar instruções\".",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "9224"
+      }
+    }
+  },
+  "options_mcp_status_token": {
+    "message": "Não conectada: o daemon usa outro token. Rode qagent pair em um terminal e cole o token mostrado em \"Token de acesso\", abaixo."
+  },
   "options_mcp_token_hint": {
-    "message": "O token precisa ter pelo menos 32 caracteres. Gere um e use o mesmo valor em QAGENT_MCP_TOKEN."
+    "message": "O token precisa ter pelo menos 32 caracteres. Gere um ou cole o que o comando qagent pair mostra no terminal."
   },
   "options_mcp_enable_needs_token": {
     "message": "Defina um token com pelo menos 32 caracteres antes de ativar."
   },
+  "bg_mcp_taskBusy": {
+    "message": "O navegador está ocupado com outra tarefa ou ação. Chame qagent_get_status até busy ser false, ou pare a tarefa com qagent_cancel_task, e tente de novo"
+  },
+  "bg_mcp_actionTimeout": {
+    "message": "A ação não terminou em $SECONDS$ segundos e foi abandonada; ela ainda pode ter efeito. Confira a página com page_snapshot antes de repetir",
+    "placeholders": { "seconds": { "content": "$1", "example": "60" } }
+  },
   "bg_mcp_noActiveTab": {
-    "message": "Nenhuma aba ativa disponível para a tarefa."
+    "message": "Nenhuma página web aberta. Abra uma com page_open ou informe uma URL na tarefa."
+  },
+  "bg_mcp_actionCancelled": {
+    "message": "A ação foi cancelada antes de começar. Nada foi feito na página."
   },
   "bg_mcp_internalError": {
     "message": "Erro interno do QAgent ao processar a solicitação."
@@ -2526,7 +2640,7 @@
     }
   },
   "act_needLocator": {
-    "message": "Informe um seletor ou um alvo"
+    "message": "Diga qual elemento: selector \"@e12\" para a linha [12] do snapshot, ou target {text, role}"
   },
   "act_failed": {
     "message": "Ação falhou: $ERROR$",

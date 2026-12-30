@@ -1,9 +1,10 @@
 import { BaseAgent, type BaseAgentOptions, type ExtraAgentOptions } from './base';
+import { t } from '@extension/i18n';
 import { createLogger } from '@src/background/log';
 import { z } from 'zod';
 import type { AgentOutput } from '../types';
 import { Actors, ExecutionState } from '../event/types';
-import { classifyModelError } from './errors';
+import { classifyModelError, describeModelError } from './errors';
 import { filterExternalContent } from '../messages/utils';
 import type { ModelMessage } from '../messages/model-messages';
 const logger = createLogger('PlannerAgent');
@@ -60,7 +61,7 @@ export class PlannerAgent extends BaseAgent<typeof plannerOutputSchema, PlannerO
     // State message should be the last one.
     const messages = snapshot ?? this.context.messageManager.getMessages();
     try {
-      await this.context.emitEvent(Actors.PLANNER, ExecutionState.STEP_START, 'Planning...');
+      await this.context.emitEvent(Actors.PLANNER, ExecutionState.STEP_START, t('exec_plan_start'));
       // Use full message history except the first one
       const plannerMessages = [this.prompt.getSystemMessage(), ...messages.slice(1)];
 
@@ -69,9 +70,8 @@ export class PlannerAgent extends BaseAgent<typeof plannerOutputSchema, PlannerO
         throw new Error('Failed to validate planner output');
       }
 
-      // clean the model output
+      // clean the model output; final_answer stays as written, since it is the answer the user reads
       const observation = filterExternalContent(modelOutput.observation);
-      const final_answer = filterExternalContent(modelOutput.final_answer);
       const next_steps = filterExternalContent(modelOutput.next_steps);
       const challenges = filterExternalContent(modelOutput.challenges);
       const reasoning = filterExternalContent(modelOutput.reasoning);
@@ -81,7 +81,6 @@ export class PlannerAgent extends BaseAgent<typeof plannerOutputSchema, PlannerO
         observation,
         challenges,
         reasoning,
-        final_answer,
         next_steps,
       };
 
@@ -95,13 +94,14 @@ export class PlannerAgent extends BaseAgent<typeof plannerOutputSchema, PlannerO
         result: cleanedPlan,
       };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
       // Check if this is an authentication error; a timeout is a plain failure, counted like a navigator timeout
       const modelError = classifyModelError(error);
       if (modelError) throw modelError;
 
-      logger.error(`Planning failed: ${errorMessage}`);
-      await this.context.emitEvent(Actors.PLANNER, ExecutionState.STEP_FAIL, `Planning failed: ${errorMessage}`);
+      logger.error('Planning failed:', error);
+      // Described here, while the error still carries the provider's HTTP status
+      const errorMessage = describeModelError(error, t);
+      await this.context.emitEvent(Actors.PLANNER, ExecutionState.STEP_FAIL, t('exec_step_fail', [errorMessage]));
       return {
         id: this.id,
         error: errorMessage,

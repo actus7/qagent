@@ -1,5 +1,23 @@
+import { t } from '@extension/i18n';
 import BrowserContext from './context';
 import type { BrowserPageLike } from './types';
+import { sleep } from './util';
+
+// A tab a click just opened has no URL until its first navigation commits.
+const TAB_COMMIT_TIMEOUT_MS = 3000;
+const TAB_COMMIT_POLL_MS = 50;
+
+/** The tab once its first navigation committed, or as it is after a short wait. */
+async function committedTab(tabId: number): Promise<chrome.tabs.Tab> {
+  const deadline = Date.now() + TAB_COMMIT_TIMEOUT_MS;
+  let tab = await chrome.tabs.get(tabId);
+  // A page opened through about:blank already names where it is going; a plain about:blank popup is not waited for
+  while ((!tab.url || (tab.url === 'about:blank' && tab.pendingUrl)) && Date.now() < deadline) {
+    await sleep(TAB_COMMIT_POLL_MS);
+    tab = await chrome.tabs.get(tabId);
+  }
+  return tab;
+}
 
 /** Only explicitly selected tabs and tabs created by this task are exposed to the agent. */
 export default class ScopedBrowserContext extends BrowserContext {
@@ -31,14 +49,14 @@ export default class ScopedBrowserContext extends BrowserContext {
   }
 
   private async assertTabAllowed(tabId: number): Promise<void> {
-    if (!this.allowedTabs.has(tabId)) throw new Error('Esta aba não foi incluída na tarefa.');
-    const tab = await chrome.tabs.get(tabId);
+    if (!this.allowedTabs.has(tabId)) throw new Error(t('act_errors_tabNotInTask', [String(tabId)]));
+    const tab = await committedTab(tabId);
     // ponytail: capability check, not a policy — the debugger cannot attach to chrome:// and similar pages
-    if (!tab.url || !/^https?:\/\//i.test(tab.url)) throw new Error('O navegador não permite automatizar esta página.');
+    if (!tab.url || !/^https?:\/\//i.test(tab.url)) throw new Error(t('act_errors_tabNotAutomatable'));
   }
 
   override async getCurrentPage(): Promise<BrowserPageLike> {
-    if (this.currentTabId === null) throw new Error('Selecione uma aba para executar a tarefa.');
+    if (this.currentTabId === null) throw new Error(t('act_errors_noTabSelected'));
     try {
       await this.assertTabAllowed(this.currentTabId);
     } catch {
@@ -57,7 +75,7 @@ export default class ScopedBrowserContext extends BrowserContext {
         // closed or not allowed anymore, try the next one
       }
     }
-    throw new Error('Nenhuma aba disponível para continuar a tarefa.');
+    throw new Error(t('act_errors_noUsableTab'));
   }
 
   override async switchTab(tabId: number): Promise<BrowserPageLike> {

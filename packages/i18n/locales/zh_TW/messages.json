@@ -277,6 +277,15 @@
   "chat_bookmarks_delete": {
     "message": "刪除書籤"
   },
+  "chat_bookmarks_deleteConfirm": {
+    "message": "要刪除書籤「$TITLE$」嗎？此操作無法復原。",
+    "placeholders": {
+      "title": {
+        "content": "$1",
+        "example": "Example prompt"
+      }
+    }
+  },
   "chat_replay_starting": {
     "message": "開始重播任務：\n\n\"$TASK$\"",
     "placeholders": {
@@ -771,6 +780,30 @@
   "exec_errors_loopDetected": {
     "message": "偵測到導覽迴圈。請用更明確的指令重新描述任務。"
   },
+  "exec_step_start": {
+    "message": "正在分析頁面…"
+  },
+  "exec_step_ok": {
+    "message": "步驟已完成"
+  },
+  "exec_step_cancel": {
+    "message": "步驟已中斷"
+  },
+  "exec_step_fail": {
+    "message": "步驟失敗：$ERROR_MESSAGE$",
+    "placeholders": {
+      "error_message": {
+        "content": "$1",
+        "example": "Connection timeout"
+      }
+    }
+  },
+  "exec_plan_start": {
+    "message": "正在規劃接下來的步驟…"
+  },
+  "exec_task_start": {
+    "message": "正在準備任務…"
+  },
   "exec_task_cancel": {
     "message": "任務已取消"
   },
@@ -876,8 +909,42 @@
       }
     }
   },
+  "act_click_newTabNotUsable": {
+    "message": "已開啟分頁 $ID$（$URL$），但該分頁已自行關閉或無法自動化。仍停留在原分頁",
+    "placeholders": {
+      "id": { "content": "$1", "example": "12" },
+      "url": { "content": "$2", "example": "https://example.com" }
+    }
+  },
+  "act_snapshot_below": {
+    "message": "[僅列出畫面上的內容。頁面下方還有 $PIXELS$ 像素：請向下捲動後重新擷取快照，或直接使用 target {text} 操作]",
+    "placeholders": { "pixels": { "content": "$1", "example": "640" } }
+  },
+  "act_snapshot_more": {
+    "message": "[已顯示共 $TOTAL$ 個元素中 [$NEXT$] 之前的部分。如需繼續，請以 start_index=$NEXT$ 再次擷取快照，或直接使用 target {text} 操作]",
+    "placeholders": {
+      "next": { "content": "$1", "example": "198" },
+      "total": { "content": "$2", "example": "300" }
+    }
+  },
+  "act_errors_badUrl": {
+    "message": "無法開啟「$URL$」。請提供一般網頁的完整 http:// 或 https:// 網址，例如 $EXAMPLE$",
+    "placeholders": {
+      "url": { "content": "$1", "example": "example.com" },
+      "example": { "content": "$2", "example": "https://example.com" }
+    }
+  },
+  "act_errors_tabNotInTask": {
+    "message": "分頁 $ID$ 不屬於此任務。請列出分頁並使用其中之一",
+    "placeholders": { "id": { "content": "$1", "example": "12" } }
+  },
+  "act_errors_tabNotAutomatable": {
+    "message": "瀏覽器不允許自動化此頁面。請使用 http 或 https 頁面的分頁"
+  },
+  "act_errors_noTabSelected": { "message": "請選擇要執行任務的分頁。" },
+  "act_errors_noUsableTab": { "message": "沒有可用於繼續任務的分頁。" },
   "act_errors_elementNotExist": {
-    "message": "索引為 $INDEX$ 的元素不存在，請重試或改用其他操作",
+    "message": "元素 $INDEX$ 不在最新的快照中，因此未執行任何操作。請從新的快照（MCP：page_snapshot）選擇元素，或使用 target {text}",
     "placeholders": {
       "index": {
         "content": "$1",
@@ -917,7 +984,11 @@
     }
   },
   "act_click_newTabOpened": {
-    "message": "已開啟新分頁，正在切換至該分頁"
+    "message": "已開啟分頁 $ID$ 並切換至該分頁：$URL$",
+    "placeholders": {
+      "id": { "content": "$1", "example": "12" },
+      "url": { "content": "$2", "example": "https://example.com" }
+    }
   },
   "act_inputText_start": {
     "message": "正在於索引為 $INDEX$ 的欄位中輸入文字",
@@ -1232,6 +1303,9 @@
   "settings_title": {
     "message": "設定"
   },
+  "settings_close_a11y": {
+    "message": "關閉設定"
+  },
   "settings_language": {
     "message": "語言"
   },
@@ -1389,6 +1463,12 @@
   "bg_assistant_emptyResponse": {
     "message": "提供者回傳了空白回應。"
   },
+  "bg_assistant_tabNotReadable": {
+    "message": "其中一個選取的分頁無法讀取。請將它從內容中移除。"
+  },
+  "bg_assistant_pageReadFailed": {
+    "message": "無法讀取選取的頁面。"
+  },
   "bg_task_noModel": {
     "message": "請先在設定中配置模型。"
   },
@@ -1400,6 +1480,9 @@
   },
   "bg_task_busy": {
     "message": "請等待目前任務完成，或先停止執行。"
+  },
+  "bg_task_pauseUnsupported": {
+    "message": "CLI 代理無法暫停，仍在執行中。請使用停止來結束任務。"
   },
   "bg_errors_debuggerConflict": {
     "message": "其他擴充功能或 DevTools 正在控制此分頁。請關閉 DevTools 或停用其他擴充功能後再試一次。"
@@ -1433,6 +1516,12 @@
   },
   "bg_errors_modelUnreachable": {
     "message": "無法連線到模型提供者。請檢查網路連線與提供者的基礎 URL。"
+  },
+  "bg_errors_modelServer": {
+    "message": "模型提供者發生問題。請過幾分鐘再試，或選擇其他模型。"
+  },
+  "bg_errors_extensionConflict": {
+    "message": "另一個擴充功能阻擋了此頁面的存取。請停用它，或在新的瀏覽器設定檔中使用 QAgent。"
   },
   "act_requestUserTakeover_start": {
     "message": "等待你處理：$REASON$",
@@ -1513,7 +1602,7 @@
     }
   },
   "act_errors_elementChanged": {
-    "message": "元素 $INDEX$ 在讀取頁面後已變更或消失。請依新的頁面狀態重新選擇元素",
+    "message": "元素 $INDEX$ 在讀取頁面後已變更或消失，因此未執行任何操作。請從新的快照（MCP：page_snapshot）重新選擇，或使用 target {text}",
     "placeholders": {
       "index": {
         "content": "$1",
@@ -1876,12 +1965,12 @@
     "message": "設定代理"
   },
   "options_mcp_setup_desc": {
-    "message": "複製含有權杖與連接埠的說明。貼到 Claude Code 或 Codex 的對話中，代理會自行設定橋接與 MCP 伺服器。"
+    "message": "開啟橋接，沒有權杖時會產生一個，並複製含有權杖與連接埠的說明。貼到 Claude Code 或 Codex 的對話中，其餘由代理完成。"
   },
   "options_mcp_setup_copy": {
     "message": "複製說明"
   },
-  "options_mcp_setupPrompt": { "message": "請在這台電腦上設定 QAgent 橋接，讓你能透過 QAgent 擴充功能控制我的瀏覽器。\n\n1. 若缺少 `qagent` 指令，請從 QAgent 儲存庫根目錄安裝：`pnpm -F @qagent/bridge build`，然後執行 `npm install -g ./packages/bridge`。\n2. 儲存共用權杖：將 ~/.qagent/config.json 的 \"token\" 欄位設為 $TOKEN$（若檔案不存在請建立，並保留其他欄位）。\n3. 當 Claude Code 或 Codex 開啟 `qagent mcp` 伺服器時，常駐程式會自動啟動並在背景執行。接著執行 `qagent status`，確認 \"extensionConnected\" 為 true。\n4. 若尚未註冊，請註冊 MCP 伺服器：`claude mcp add qagent -- qagent mcp`（Windows 上：`claude mcp add qagent -- cmd /c qagent mcp`，請在 PowerShell 或 cmd 執行，因為 Git Bash 會把 `/c` 改寫為路徑）。Codex 則執行：`codex mcp add qagent -- qagent mcp`。\n5. 請提醒我重新啟動此工作階段，讓 qagent 工具載入。之後請使用這些工具（page_info、page_click、page_fill、qagent_run_task…）控制瀏覽器。", "placeholders": { "token": { "content": "$1", "example": "a1b2…" } } },
+  "options_mcp_setupPrompt": { "message": "請在這台電腦上設定 QAgent 橋接，讓你能透過 QAgent 擴充功能控制我的瀏覽器。請依照以下順序進行。\n\n1. 若缺少 `qagent` 指令，請從 QAgent 儲存庫根目錄安裝：`pnpm -F @qagent/bridge build`，然後執行 `npm install -g ./packages/bridge`。\n2. 變更權杖之前先執行 `qagent stop`：執行中的常駐程式會保留舊權杖。若沒有常駐程式在執行也沒關係。\n3. 儲存共用權杖：將 ~/.qagent/config.json 的 \"token\" 欄位設為 $TOKEN$（若檔案不存在請建立，並保留其他欄位）。\n4. 在你目前執行的 CLI 中註冊 MCP 伺服器。\n   - Claude Code：先以 `claude mcp remove qagent` 移除舊的註冊（若出現錯誤，只代表原本沒有註冊），再執行 `claude mcp add qagent$CLAUDE_ENV$ -- qagent mcp`。Windows 上請在 PowerShell 或 cmd 執行 `claude mcp add qagent$CLAUDE_ENV$ -- cmd /c qagent mcp`，因為 Git Bash 會把 `/c` 改寫為路徑。\n   - Codex：`codex mcp add qagent$CODEX_ENV$ -- qagent mcp`（會取代舊的註冊）。\n5. 請提醒我重新啟動此工作階段，以及其他使用 qagent 的工作階段，讓工具載入。新的工作階段會在背景啟動常駐程式；請勿執行 `qagent start`，它會佔用前景。\n6. 重新啟動後，呼叫 qagent_get_status（或執行 `qagent status`），確認擴充功能已連線，最多可能需要 30 秒。之後使用 qagent 工具（page_snapshot、page_click、page_fill、qagent_run_task…）控制瀏覽器。", "placeholders": { "token": { "content": "$1", "example": "a1b2…" }, "claude_env": { "content": "$2", "example": " -e QAGENT_MCP_PORT=9333" }, "codex_env": { "content": "$3", "example": " --env QAGENT_MCP_PORT=9333" } } },
   "act_host_start": {
     "message": "正在執行 $LABEL$",
     "placeholders": {
@@ -1934,14 +2023,39 @@
   "options_mcp_status_disconnected": {
     "message": "未連線"
   },
+  "options_mcp_status_off": {
+    "message": "已關閉。請使用「複製說明」來設定代理。"
+  },
+  "options_mcp_status_offline": {
+    "message": "未連線：連接埠 $PORT$ 上沒有 QAgent 常駐程式回應。Claude Code 或 Codex 在設定好 qagent 後開啟時會啟動它，QAgent 隨後會自動連線。尚未設定？請使用「複製說明」。",
+    "placeholders": {
+      "port": {
+        "content": "$1",
+        "example": "9224"
+      }
+    }
+  },
+  "options_mcp_status_token": {
+    "message": "未連線：常駐程式使用不同的權杖。請在終端機執行 qagent pair，並將顯示的權杖貼到下方的「存取權杖」。"
+  },
   "options_mcp_token_hint": {
-    "message": "權杖至少需要 32 個字元。請產生一個，並在 QAGENT_MCP_TOKEN 設定相同的值。"
+    "message": "權杖至少需要 32 個字元。請產生一個，或貼上在終端機執行 qagent pair 所顯示的權杖。"
   },
   "options_mcp_enable_needs_token": {
     "message": "啟用前請設定至少 32 個字元的權杖。"
   },
+  "bg_mcp_taskBusy": {
+    "message": "瀏覽器正忙於其他任務或操作。請呼叫 qagent_get_status 直到 busy 為 false，或以 qagent_cancel_task 停止任務，然後再試一次"
+  },
+  "bg_mcp_actionTimeout": {
+    "message": "操作未在 $SECONDS$ 秒內完成，已放棄；它仍可能生效。重複操作前請先用 page_snapshot 檢查頁面",
+    "placeholders": { "seconds": { "content": "$1", "example": "60" } }
+  },
   "bg_mcp_noActiveTab": {
-    "message": "沒有可用於任務的使用中分頁。"
+    "message": "沒有開啟任何網頁。請用 page_open 開啟網頁，或為任務提供網址。"
+  },
+  "bg_mcp_actionCancelled": {
+    "message": "動作在開始前已取消，頁面上未執行任何操作。"
   },
   "bg_mcp_internalError": {
     "message": "QAgent 處理請求時發生內部錯誤。"
@@ -2495,7 +2609,7 @@
     }
   },
   "act_needLocator": {
-    "message": "請提供選擇器或目標"
+    "message": "請指明元素：快照第 [12] 行使用 selector \"@e12\"，或使用 target {text, role}"
   },
   "act_failed": {
     "message": "操作失敗：$ERROR$",

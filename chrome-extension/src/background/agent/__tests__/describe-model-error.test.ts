@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeModelError } from '../agents/errors';
+import { classifyModelError, describeModelError } from '../agents/errors';
 
 const translate = (key: string) => `<${key}>`;
 
@@ -11,6 +11,25 @@ describe('describeModelError', () => {
       '<bg_errors_modelNotFound>',
     );
     expect(describeModelError(new TypeError('Failed to fetch'), translate)).toBe('<bg_errors_modelUnreachable>');
+  });
+
+  it('blames the provider for a 5xx, also when the agent wrapped the error', () => {
+    const outage = Object.assign(new Error('The server had an error while processing your request.'), {
+      statusCode: 500,
+    });
+    const wrapped = new Error('Failed to invoke gpt-4o with structured output', { cause: outage });
+
+    expect(describeModelError(outage, translate)).toBe('<bg_errors_modelServer>');
+    expect(describeModelError(wrapped, translate)).toBe('<bg_errors_modelServer>');
+  });
+
+  it('translates an extension conflict and a 403 after they were classified', () => {
+    const conflict = new Error('Cannot access a chrome-extension:// URL of different extension');
+
+    expect(describeModelError(classifyModelError(conflict), translate)).toBe('<bg_errors_extensionConflict>');
+    expect(describeModelError(classifyModelError(new Error('Request failed: 403 Forbidden')), translate)).toBe(
+      '<bg_errors_modelForbidden>',
+    );
   });
 
   it('keeps unknown errors but drops the LangChain troubleshooting link', () => {

@@ -10,7 +10,7 @@ import { createLogger } from '../../log';
 import { handleBridgeRequest, toBridgeResponse } from './handlers';
 import { BridgeHandshake } from './handshake';
 import { extractRequestId, McpBridgeError, parseBridgeRequest } from './protocol';
-import { publishBridgeStatus } from './status';
+import { publishBridgeStatus, type McpBridgeDisconnectReason } from './status';
 import { setHostRequester } from './hostRelay';
 
 const logger = createLogger('background');
@@ -19,6 +19,8 @@ const MAX_RETRY_MS = 30000;
 // Host tools may run a shell command for minutes; the daemon enforces its own limits, this one is a backstop.
 const HOST_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 const PROBE_TIMEOUT_MS = 3000;
+// The handshake's reason when the daemon proved another token.
+const SERVER_PROOF_MISMATCH = 'server proof mismatch';
 // A retry timer dies when the worker sleeps; this alarm wakes the worker so it reconnects. It stays registered while
 // the bridge is on, connected or not: Chrome may still stop an idle worker, and the alarm brings it back. Chrome's
 // minimum period for packed extensions is 30 seconds.
@@ -74,6 +76,7 @@ export class McpBridgeClient {
   private connecting = false;
   private config: McpBridgeConfig | null = null;
   private key = '';
+  private publishedStatus = '';
   private readonly hostPending = new Map<string, HostPending>();
   private readonly listeners = new Set<EventListener>();
 
@@ -147,6 +150,14 @@ export class McpBridgeClient {
     socket?.close();
   }
 
+  /** Publishes the status only when it changes: the client retries every few seconds. */
+  private publishStatus(connected: boolean, reason?: McpBridgeDisconnectReason): void {
+    const status = `${connected}|${reason ?? ''}`;
+    if (status === this.publishedStatus) return;
+    this.publishedStatus = status;
+    void publishBridgeStatus(connected, reason);
+  }
+
   private connect(): void {
     const config = this.config;
     if (!config || this.connecting) return;
@@ -155,8 +166,12 @@ export class McpBridgeClient {
       // stop() or a new config may have run while the probe was in flight.
       if (this.config !== config) return;
       this.connecting = false;
-      if (listening) this.openSocket(config);
-      else this.scheduleRetry();
+      if (listening) {
+        this.openSocket(config);
+        return;
+      }
+      this.publishStatus(false, 'offline');
+      this.scheduleRetry();
     });
   }
 
@@ -199,7 +214,7 @@ export class McpBridgeClient {
       this.hostPending.delete(id);
       pending.reject(new McpBridgeError('BRIDGE_DISCONNECTED', reason));
     }
-    void publishBridgeStatus(false);
+    this.publishStatus(false);
   }
 
   private startKeepAlive(socket: WebSocket): void {
@@ -241,7 +256,7 @@ export class McpBridgeClient {
         this.attempts = 0;
         this.readySocket = socket;
         this.startKeepAlive(socket);
-        void publishBridgeStatus(true);
+        this.publishStatus(true);
         logger.info('MCP bridge connected');
         return;
       case 'dispatch':
@@ -260,6 +275,7 @@ export class McpBridgeClient {
         return;
       case 'fail':
         logger.warning(`MCP bridge handshake failed: ${outcome.reason}`);
+        if (outcome.reason === SERVER_PROOF_MISMATCH) this.publishStatus(false, 'token');
         socket.close();
         return;
     }

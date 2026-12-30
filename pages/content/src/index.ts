@@ -316,8 +316,6 @@ chrome.runtime.onMessage.addListener((message: OverlayMessage, _sender, sendResp
       }
       break;
     case 'qagent:overlay:pointer': {
-      // The background sends this to every frame of the tab; only the top frame draws the cursor.
-      if (window.top !== window) return false;
       if (message.x === undefined || message.y === undefined) return false;
       // A tab the agent just opened or switched to may not have the overlay yet; the cursor must still show.
       createOverlay();
@@ -339,5 +337,3 @@ chrome.runtime.onMessage.addListener((message: OverlayMessage, _sender, sendResp
 registerWorkflowRecorder();
 registerMonitorWatcher();
 void syncOverlayStateFromBackground();
-
-console.log('[QAgent] Content script loaded');

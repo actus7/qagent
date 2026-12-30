@@ -5,7 +5,7 @@ import type { QuestionState } from '../hooks/useTaskRunState';
 interface QuestionBannerProps {
   copy: ReturnType<typeof assistantCopy>;
   question: QuestionState;
-  onAnswer: (answer: string) => void;
+  onAnswer: (answer: string) => boolean;
 }
 
 /** Shown while an ask_user action waits: the question, its clickable options and a free answer. */

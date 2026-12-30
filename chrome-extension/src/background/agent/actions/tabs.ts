@@ -3,6 +3,7 @@ import { t } from '@extension/i18n';
 import type { z } from 'zod';
 import { Actors, ExecutionState } from '../event/types';
 import { Action } from './action';
+import { actionErrorResult, badUrlMessage } from './shared';
 import { closeTabActionSchema, openTabActionSchema, switchTabActionSchema } from './schemas';
 
 export function createSwitchTabAction(context: AgentContext) {
@@ -20,6 +21,8 @@ export function createOpenTabAction(context: AgentContext) {
   return new Action(async (input: z.infer<typeof openTabActionSchema.schema>) => {
     const intent = input.intent || t('act_openTab_start', [input.url]);
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_START, intent);
+    const badUrl = badUrlMessage(input.url);
+    if (badUrl) return actionErrorResult(context, badUrl);
     await context.browserContext.openTab(input.url);
     const msg = t('act_openTab_ok', [input.url]);
     context.emitEvent(Actors.NAVIGATOR, ExecutionState.ACT_OK, msg);

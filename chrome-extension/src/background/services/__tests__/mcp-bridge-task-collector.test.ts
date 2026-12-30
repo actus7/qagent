@@ -43,6 +43,19 @@ describe('createTaskCollector', () => {
     expect(outcome.error).toBeNull();
   });
 
+  it('masks credentials in the steps but never touches the answer', () => {
+    const collector = createTaskCollector(TASK_ID);
+    const secret = 'sk-live-abcdef0123456789';
+    collector.observe(execution('act.ok', `Read ${secret}`));
+    collector.observe(execution('act.start', doneActionSchema.name, 2));
+    collector.observe(execution('act.ok', `The key of ada@example.com is ${secret}`, 2));
+    collector.observe(execution('task.ok', ''));
+
+    const outcome = collector.result();
+    expect(outcome.steps[0].details).toBe('Read [REDACTED]');
+    expect(outcome.answer).toBe(`The key of ada@example.com is ${secret}`);
+  });
+
   it('keeps completed when a finished chat answer is streamed and no step failed', () => {
     const collector = createTaskCollector(TASK_ID);
     collector.observe({

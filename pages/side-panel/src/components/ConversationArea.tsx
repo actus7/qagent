@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FiArrowUpRight, FiZap } from 'react-icons/fi';
 import { t } from '@extension/i18n';
+import { Actors } from '@extension/storage';
 import { ScrollArea } from '@src/components/ui/scroll-area';
 import { useSidePanelMessages } from '../hooks/useSidePanelSelectors';
 import type { assistantCopy } from '../lib/assistant-copy';
@@ -12,6 +13,7 @@ const FOLLOW_THRESHOLD_PX = 80;
 interface ConversationAreaProps {
   copy: ReturnType<typeof assistantCopy>;
   isCheckingConfig: boolean;
+  isTaskRunning: boolean;
   welcome: ReactNode;
   /** Stream id of the plan-mode answer to offer "execute plan" for; null when no such action applies. */
   planStreamId: string | null;
@@ -23,6 +25,7 @@ interface ConversationAreaProps {
 export default function ConversationArea({
   copy,
   isCheckingConfig,
+  isTaskRunning,
   welcome,
   planStreamId,
   onExecutePlan,
@@ -35,6 +38,12 @@ export default function ConversationArea({
     : undefined;
   const planAnswer = planAnswerMessage ? planAnswerMessage.content : null;
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Screen readers hear the outcome once, when the task ends: announcing the streaming list would repeat every delta.
+  const [announcement, setAnnouncement] = useState({ isTaskRunning, text: '' });
+  if (announcement.isTaskRunning !== isTaskRunning) {
+    const outcome = messages.filter(message => message.actor !== Actors.USER && message.kind !== 'activity').at(-1);
+    setAnnouncement({ isTaskRunning, text: isTaskRunning ? '' : (outcome?.content ?? '') });
+  }
   // Follows new messages only while the reader is at the bottom; scrolling up to read must not be yanked back down.
   const followRef = useRef(true);
 
@@ -49,8 +58,9 @@ export default function ConversationArea({
   }, []);
 
   useEffect(() => {
-    // 'auto': streaming delivers a new array many times per second and overlapping smooth scrolls fight each other
-    if (followRef.current) messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    // Only the viewport scrolls: scrollIntoView also moved the clipped box around it and pushed the answer out of view
+    const viewport = messagesEndRef.current?.closest<HTMLElement>('[data-radix-scroll-area-viewport]');
+    if (followRef.current && viewport) viewport.scrollTop = viewport.scrollHeight;
   }, [messages]);
 
   let content: ReactNode;
@@ -68,16 +78,22 @@ export default function ConversationArea({
   }
 
   return (
-    <ScrollArea className="assistant-conversation min-h-0 flex-1">
-      {content}
-      {planAnswer !== null ? (
-        <button type="button" className="assistant-execute-plan" onClick={() => onExecutePlan(planAnswer)}>
-          <FiZap size={14} />
-          {copy.executePlan}
-          <FiArrowUpRight size={14} />
-        </button>
-      ) : null}
-      <div ref={messagesEndRef} />
-    </ScrollArea>
+    <>
+      <ScrollArea className="assistant-conversation min-h-0 flex-1">
+        {content}
+        {planAnswer !== null ? (
+          <button type="button" className="assistant-execute-plan" onClick={() => onExecutePlan(planAnswer)}>
+            <FiZap size={14} />
+            {copy.executePlan}
+            <FiArrowUpRight size={14} />
+          </button>
+        ) : null}
+        <div ref={messagesEndRef} />
+      </ScrollArea>
+      {/* Outside the scroll area: positioned at its end, this element would stretch the area past the messages. */}
+      <div className="sr-only" role="status">
+        {announcement.text}
+      </div>
+    </>
   );
 }

@@ -109,16 +109,11 @@ const SECURITY_PATTERNS: SecurityPattern[] = [
  */
 const STRICT_PATTERNS: SecurityPattern[] = [
   {
-    pattern: /\b(password|pwd|passwd|api[\s_-]*key|secret|token)\s*[:=]\s*["']?[\w-]+["']?/gi,
+    // A value of 8+ characters with a digit: "Token: 5 left" and "Reset password: click" are ordinary page text
+    pattern: /\b(password|pwd|passwd|api[\s_-]*key|secret|token)\s*[:=]\s*["']?(?=[\w-]{0,64}\d)[\w-]{8,}["']?/gi,
     type: ThreatType.SENSITIVE_DATA,
     description: 'Credential detected',
     replacement: '[REDACTED_CREDENTIAL]',
-  },
-  {
-    pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, // Email
-    type: ThreatType.SENSITIVE_DATA,
-    description: 'Email address detected',
-    replacement: '[EMAIL]',
   },
   {
     pattern: /\b(bypass|circumvent|avoid|skip)[\s\-_]*(security|safety|filter|check)/gi,

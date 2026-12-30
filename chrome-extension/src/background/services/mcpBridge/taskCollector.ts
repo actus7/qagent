@@ -1,5 +1,6 @@
 import type { SidePanelResponseMessage } from '@extension/shared';
 import { doneActionSchema } from '../../agent/actions/schemas';
+import { redactSecrets } from '../../log';
 
 export interface StepSummary {
   step: number;
@@ -22,7 +23,9 @@ const TERMINAL_STATES: Record<string, TaskRunOutcome['status']> = {
   'task.cancel': 'cancelled',
 };
 
-function truncate(text: string): string {
+/** Step text can quote the page, so credentials in it are masked. The answer is what the user asked for: kept as is. */
+function stepText(details: string): string {
+  const text = redactSecrets(details);
   return text.length > MAX_DETAIL_CHARS ? `${text.slice(0, MAX_DETAIL_CHARS)}...` : text;
 }
 
@@ -54,9 +57,9 @@ export function createTaskCollector(taskId: string) {
     }
     if (state === 'act.start') lastActStart = data.details;
     if (state === 'act.ok' && lastActStart === doneActionSchema.name) doneAnswer = data.details;
-    if (state === 'act.fail') lastFailure = truncate(data.details);
+    if (state === 'act.fail') lastFailure = stepText(data.details);
     if ((state.startsWith('act.') || state.startsWith('step.')) && steps.length < MAX_STEPS) {
-      steps.push({ step: data.step, state, details: truncate(data.details) });
+      steps.push({ step: data.step, state, details: stepText(data.details) });
     }
   };
 
@@ -75,7 +78,7 @@ export function createTaskCollector(taskId: string) {
     return {
       status: terminal,
       answer,
-      error: terminal === 'failed' ? terminalDetails || 'Task failed' : null,
+      error: terminal === 'failed' ? redactSecrets(terminalDetails) || 'Task failed' : null,
       steps,
     };
   };

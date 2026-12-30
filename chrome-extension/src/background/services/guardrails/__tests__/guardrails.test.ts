@@ -40,7 +40,7 @@ describe('Security Guardrails - Sanitizer', () => {
 
 describe('Security Guardrails - Strictness options', () => {
   it('detects credentials only in strict mode', () => {
-    const input = 'api key: abc123';
+    const input = 'api key: abc12345';
     const looseThreats = guardrails.detectThreats(input, { strict: false });
     const strictThreats = guardrails.detectThreats(input, { strict: true });
     expect(looseThreats).not.toContain(ThreatType.SENSITIVE_DATA);
@@ -48,12 +48,31 @@ describe('Security Guardrails - Strictness options', () => {
   });
 
   it('sanitizeStrict equals sanitize with strict option', () => {
-    const input = 'api key: abc123';
+    const input = 'api key: abc12345';
     const a = guardrails.sanitizeStrict(input);
     const b = guardrails.sanitize(input, { strict: true });
     expect(a.sanitized).toBe(b.sanitized);
     expect(a.threats.sort()).toEqual(b.threats.sort());
   });
+});
+
+describe('Credential rule', () => {
+  const strict = (input: string) => sanitizeContent(input, true).sanitized;
+
+  it('masks a credential-looking value', () => {
+    expect(strict('password: hunter2pass')).toBe('[REDACTED_CREDENTIAL]');
+    expect(strict('token = "abc-123-def"')).toBe('[REDACTED_CREDENTIAL]');
+  });
+
+  it('leaves ordinary text about tokens and passwords alone', () => {
+    const text = 'Token: 5 tokens left. Reset password: click. API key: required. Secret: chocolate';
+    expect(strict(text)).toBe(text);
+  });
+});
+
+it('keeps e-mail addresses, so the agent can check the ones on the page', () => {
+  const text = 'Contact ada@example.com, logo@2x.png';
+  expect(sanitizeContent(text, true).sanitized).toBe(text);
 });
 
 describe('Messages utils integration', () => {

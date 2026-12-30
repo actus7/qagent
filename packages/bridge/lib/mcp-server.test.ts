@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DaemonRequester, ensureDaemon } from './mcp-server';
+import { createToolsPoll, DaemonRequester, ensureDaemon } from './mcp-server';
 import { BridgeError } from './protocol';
 import type { ControlClient } from './control';
 
@@ -39,6 +39,98 @@ describe('ensureDaemon', () => {
     const ok = await ensureDaemon(fakeControl({ up: false }), () => {}, 300);
 
     assert.equal(ok, false);
+  });
+});
+
+describe('ensureDaemon with a daemon that is up but does not serve', () => {
+  for (const code of ['TIMEOUT', 'UNAUTHORIZED']) {
+    it(`does not start a second daemon on ${code}`, async () => {
+      const control = {
+        status: async () => {
+          throw new BridgeError(code, 'x');
+        },
+      } as unknown as ControlClient;
+      let starts = 0;
+      assert.equal(await ensureDaemon(control, () => (starts += 1), 300), true);
+      assert.equal(starts, 0);
+    });
+  }
+});
+
+describe('createToolsPoll', () => {
+  function pollWith(status: () => Record<string, unknown>, refresh: () => Promise<boolean | null>) {
+    const log: string[] = [];
+    const control = {
+      status: async () => {
+        log.push('status');
+        return status();
+      },
+    } as unknown as ControlClient;
+    const poll = createToolsPoll(
+      new DaemonRequester(control, async () => true),
+      {
+        refreshActions: async () => {
+          log.push('list_actions');
+          return refresh();
+        },
+      },
+      () => log.push('notified'),
+    );
+    return { poll, log };
+  }
+
+  it('sends one status request when the extension connection did not change', async () => {
+    const { poll, log } = pollWith(
+      () => ({ extensionConnected: true, extensionConnectedSince: 'a' }),
+      async () => true,
+    );
+    await poll();
+    assert.deepEqual(log.splice(0), ['status', 'list_actions', 'notified']);
+    await poll();
+    assert.deepEqual(log, ['status']);
+  });
+
+  it('reads the actions again after the extension reconnects, and after a failed read', async () => {
+    let since = 'a';
+    let answer: boolean | null = null;
+    const { poll, log } = pollWith(
+      () => ({ extensionConnected: true, extensionConnectedSince: since }),
+      async () => answer,
+    );
+    await poll();
+    answer = false;
+    await poll();
+    await poll();
+    since = 'b';
+    await poll();
+    assert.equal(log.filter(entry => entry === 'list_actions').length, 3);
+  });
+
+  it('asks for nothing else while the extension is away or the daemon is down', async () => {
+    const away = pollWith(
+      () => ({ extensionConnected: false, extensionConnectedSince: null }),
+      async () => true,
+    );
+    await away.poll();
+    assert.deepEqual(away.log, ['status']);
+    const down = pollWith(
+      () => {
+        throw new BridgeError('DAEMON_UNREACHABLE', 'down');
+      },
+      async () => true,
+    );
+    await down.poll();
+    assert.deepEqual(down.log, ['status']);
+  });
+
+  it('keeps reading the actions from an older daemon that does not say when the extension connected', async () => {
+    const { poll, log } = pollWith(
+      () => ({ extensionConnected: true }),
+      async () => false,
+    );
+    await poll();
+    await poll();
+    assert.equal(log.filter(entry => entry === 'list_actions').length, 2);
   });
 });
 
