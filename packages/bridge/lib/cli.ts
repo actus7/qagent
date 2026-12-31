@@ -1,10 +1,11 @@
 // The `qagent` command line: start, mcp, pair, status, stop.
 import { constants, getPriority, setPriority } from 'node:os';
-import { ensureToken, configFilePath, readToken, rotateToken } from './config';
+import { ensureToken, configFilePath, readToken, rotateToken, stateDirFrom } from './config';
 import { ControlClient } from './control';
 import { QAgentDaemon } from './daemon';
 import { runMcpServer } from './mcp-server';
 import { BridgeError, CONTROL_DEFAULT_PORT, MCP_BRIDGE_DEFAULT_HOST, MCP_BRIDGE_DEFAULT_PORT } from './protocol';
+import { extensionDirIn, startAutoUpdate, updateExtension } from './update';
 import { PACKAGE_VERSION } from './version';
 
 // Someone waits at the terminal for this answer, and a healthy daemon needs milliseconds.
@@ -18,6 +19,7 @@ Commands:
   qagent pair [--rotate]                       show the shared token (or create / rotate it) and the setup steps
   qagent status                                report the running daemon
   qagent stop                                  stop the running daemon
+  qagent update                                keep an unpacked extension up to date without the Chrome Web Store
 
 Environment: QAGENT_HOME (state directory, default ~/.qagent), QAGENT_MCP_TOKEN (token override),
 QAGENT_MCP_PORT (extension port, default ${MCP_BRIDGE_DEFAULT_PORT}), QAGENT_CONTROL_PORT (default ${CONTROL_DEFAULT_PORT}),
@@ -92,6 +94,10 @@ async function start(flags: Flags, env: NodeJS.ProcessEnv, out: (line: string) =
   out(`  control channel:  127.0.0.1:${daemon.control.getPort()} (MCP clients and qagent status)`);
   if (created) out(`  token created in ${configFilePath(env)}; run "qagent pair" to see it.`);
   out('Press Ctrl+C or run "qagent stop" to stop.');
+  startAutoUpdate(
+    { dir: extensionDirIn(stateDirFrom(env)), request: method => daemon.bridge.request(method, {}) },
+    out,
+  );
   const stop = () => daemon.stop();
   process.once('SIGINT', () => void stop().then(() => process.exit(0)));
   process.once('SIGTERM', () => void stop().then(() => process.exit(0)));
@@ -180,6 +186,24 @@ async function stop(env: NodeJS.ProcessEnv, out: (line: string) => void, timeout
   }
 }
 
+async function update(env: NodeJS.ProcessEnv, out: (line: string) => void, timeoutMs: number): Promise<number> {
+  const dir = extensionDirIn(stateDirFrom(env));
+  const { token } = ensureToken(env);
+  const control = new ControlClient(controlPortFromEnv(env), token, MCP_BRIDGE_DEFAULT_HOST, timeoutMs);
+  const { state, version, reloaded } = await updateExtension({ dir, request: method => control.request(method, {}) });
+  if (state === 'waiting') {
+    out(`Version ${version} is ready, but the extension is in use. Close its panel and options page and try again;`);
+    out('the daemon also tries by itself every 30 minutes.');
+    return 0;
+  }
+  out(state === 'updated' ? `The extension is now at ${version}.` : `The extension is up to date (${version}).`);
+  if (reloaded) return 0;
+  out(`Folder: ${dir}`);
+  out('Load it once: chrome://extensions (or edge://extensions) > Developer mode > Load unpacked > that folder.');
+  out('From then on the daemon updates it by itself. Turn off any other copy of QAgent in the same browser.');
+  return 0;
+}
+
 /** Runs one command and returns the process exit code. */
 export async function runCli(
   args: string[],
@@ -202,6 +226,8 @@ export async function runCli(
         return await status(env, out, timeoutMs);
       case 'stop':
         return await stop(env, out, timeoutMs);
+      case 'update':
+        return await update(env, out, timeoutMs);
       case 'help':
       case '--help':
       case '-h':

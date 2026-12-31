@@ -1,7 +1,7 @@
 {
   "name": "aqgent",
   "author": "Alex Schmitt",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Browser extension QA agent powered by multi-agent AI",
   "license": "Apache-2.0",
   "type": "module",
@@ -19,7 +19,7 @@
     "zip:firefox": "node scripts/build-firefox.mjs --zip",
     "dev": "node scripts/dev.mjs",
     "dev:watch": "turbo ready && cross-env __DEV__=true turbo watch dev --concurrency 20",
-    "e2e": "pnpm build && node --test e2e/extension.test.mjs",
+    "e2e": "pnpm build && node --test --test-concurrency=1 e2e/extension.test.mjs e2e/update.test.mjs",
     "smoke": "bash scripts/smoke.sh",
     "smoke:quick": "bash scripts/smoke.sh --quick",
     "smoke:zip": "bash scripts/smoke.sh --zip",

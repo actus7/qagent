@@ -68,7 +68,11 @@ export type ParsedBridgeRequest =
   | { id: string; method: 'run_task'; params: RunTaskParams }
   | { id: string; method: 'run_action'; params: RunActionParams }
   | { id: string; method: 'cancel_task'; params: CancelTaskParams }
-  | { id: string; method: 'list_tabs' | 'get_status' | 'list_actions'; params: Record<string, never> };
+  | {
+      id: string;
+      method: 'list_tabs' | 'get_status' | 'list_actions' | 'reload_extension';
+      params: Record<string, never>;
+    };
 
 export class McpBridgeError extends Error {
   constructor(
@@ -80,7 +84,7 @@ export class McpBridgeError extends Error {
   }
 }
 
-const EMPTY_PARAM_METHODS = ['list_tabs', 'get_status', 'list_actions'] as const;
+const EMPTY_PARAM_METHODS = ['list_tabs', 'get_status', 'list_actions', 'reload_extension'] as const;
 
 /** Returns the request id when the frame carries a usable one, so an error can still be answered. */
 export function extractRequestId(raw: unknown): string | null {
@@ -128,7 +132,7 @@ export function parseBridgeRequest(text: string): ParsedBridgeRequest {
   if (!parsed.success) {
     throw new McpBridgeError('INVALID_PARAMS', `Unexpected parameters for ${method}`);
   }
-  return { id, method: method as 'list_tabs' | 'get_status' | 'list_actions', params: {} };
+  return { id, method: method as (typeof EMPTY_PARAM_METHODS)[number], params: {} };
 }
 
 export type { McpBridgeResponseFrame };

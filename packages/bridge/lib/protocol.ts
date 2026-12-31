@@ -19,6 +19,8 @@ export const MCP_BRIDGE_METHODS = [
   'cancel_task',
   'list_actions',
   'run_action',
+  // Only for the unpacked copy that the daemon updates; answers { reloading: false } while it is in use.
+  'reload_extension',
 ] as const;
 export type McpBridgeMethod = (typeof MCP_BRIDGE_METHODS)[number];
 

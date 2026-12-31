@@ -27,6 +27,11 @@ vi.mock('../mcpBridge/actionRunner', () => ({
   listBridgeActions: vi.fn(),
   runBridgeAction: vi.fn(),
 }));
+vi.mock('../mcpBridge/selfUpdate', () => ({
+  canReload: async () => undefined,
+  noteClientCall: () => {},
+  reloadWhenIdle: async () => ({ reloading: false }),
+}));
 vi.mock('../mcpBridge/taskCollector', () => ({
   createTaskCollector: () => ({ observe: vi.fn(), result: () => mocks.outcome }),
 }));

@@ -10,6 +10,7 @@ import { getManagedPolicy } from '../../state/managedPolicyState';
 import { activeTaskOrigin, cancelActiveTask, isBrowserBusy, TaskBusyError } from '../../task/taskRunner';
 import { createTaskCollector, type TaskRunOutcome } from './taskCollector';
 import { cancelQueuedAction, defaultTabId, listBridgeActions, runBridgeAction } from './actionRunner';
+import { canReload, noteClientCall, reloadWhenIdle } from './selfUpdate';
 import { McpBridgeError, type ParsedBridgeRequest, type RunTaskParams } from './protocol';
 import { createLogger, redactSecrets } from '../../log';
 
@@ -127,7 +128,7 @@ async function listTabs() {
 
 const isBusy = () => bridgeTaskId !== null || isBrowserBusy();
 
-function getStatus() {
+async function getStatus() {
   const policy = getManagedPolicy();
   const currentTask: BridgeTaskReport | null = bridgeTaskId ? { taskId: bridgeTaskId, state: 'running' } : null;
   return {
@@ -135,6 +136,8 @@ function getStatus() {
     busy: isBusy(),
     sidePanelConnected: isPanelConnected(),
     managedRestrictions: hasManagedRestrictions(policy),
+    // Undefined, so left out, except in the copy that the daemon updates
+    canReload: await canReload(isBusy()),
     ...(currentTask && { currentTask }),
     ...(lastTask && { lastTask }),
   };
@@ -152,6 +155,7 @@ async function cancelTask(): Promise<{ cancelled: true; busy: boolean }> {
 export async function handleBridgeRequest(request: ParsedBridgeRequest): Promise<unknown> {
   switch (request.method) {
     case 'run_task':
+      noteClientCall();
       return runTask(request.params);
     case 'list_tabs':
       return listTabs();
@@ -169,7 +173,10 @@ export async function handleBridgeRequest(request: ParsedBridgeRequest): Promise
     case 'list_actions':
       return listBridgeActions();
     case 'run_action':
+      noteClientCall();
       return runBridgeAction(request.params);
+    case 'reload_extension':
+      return reloadWhenIdle(isBusy());
   }
 }
 

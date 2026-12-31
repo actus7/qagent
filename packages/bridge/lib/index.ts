@@ -8,4 +8,5 @@ export { createClaudeParser } from './cli/claude';
 export { createCodexParser } from './cli/codex';
 export { createQaAgentToolHost, actionTools, type ActionCatalogEntry } from './tools';
 export { runCli } from './cli';
+export { PACKAGE_FILE, updateExtension, type UpdateOptions, type UpdateResult } from './update';
 export * from './protocol';

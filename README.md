@@ -155,6 +155,31 @@ pnpm build
 
 A extensão é gerada em `dist/`. O build não apaga `dist/` antes de compilar: se ele falhar no meio, a versão anterior continua lá e o Chrome não remove a extensão (nem suas configurações). `pnpm zip` limpa antes, para gerar um pacote de publicação limpo.
 
+## Lançar uma versão
+
+```bash
+pnpm update-version 0.3.7
+git commit -am "chore: bump version to 0.3.7" && git tag v0.3.7
+git push origin main v0.3.7
+```
+
+A tag dispara `.github/workflows/release-gate.yml`: roda todas as verificações, publica a versão no GitHub e envia o pacote para revisão na Chrome Web Store. Depois de aprovada, os navegadores atualizam sozinhos.
+
+Para o envio à loja, rode uma vez `node scripts/cws-auth.mjs --github` no seu terminal. Ele pede o ID do editor, o ID da extensão e um cliente OAuth do Google, e grava os segredos `CWS_*` no repositório. Sem eles, esse passo é pulado com um aviso. Se a tela de consentimento do Google estiver em modo de teste, a autorização vence em 7 dias: publique-a.
+
+## Atualizar sem a loja
+
+```bash
+qagent update
+```
+
+O comando baixa a última versão do GitHub para `~/.qagent/extension` e mostra como carregá-la, uma única vez, em `chrome://extensions` (**Carregar sem compactação**). Daí em diante o daemon procura versões novas a cada 30 minutos, troca os arquivos e recarrega a extensão. Ele espera enquanto o painel ou as configurações estiverem abertos, houver tarefa, monitor ou gravação em andamento, ou um cliente MCP tiver agido nos últimos 5 minutos.
+
+- O **Modo do desenvolvedor** precisa continuar ligado: sem ele o Chrome não relê a pasta.
+- Deixe só uma cópia do QAgent ligada em cada navegador. A cópia da loja tem outro ID, e as configurações não passam de uma para a outra.
+- Só entram pacotes assinados pela chave de lançamento (Ed25519). A chave privada fica no segredo `RELEASE_SIGNING_KEY` e em `~/.qagent/release-signing-key.pem`; a pública, em `packages/bridge/lib/update.ts`.
+- O daemon não atualiza a si mesmo. Para desligar as atualizações, apague a pasta.
+
 ## Verificações
 
 ```bash

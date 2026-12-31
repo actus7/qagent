@@ -1,12 +1,13 @@
 // One-time setup for publishing to the Chrome Web Store: asks for the extension ID and the
-// OAuth client, opens Google's consent page, and saves the refresh token it returns.
+// OAuth client, opens Google's consent page, and saves the refresh token it returns. With --github the same values
+// also become secrets of the repository, so the release workflow can publish (needs the gh CLI, logged in).
 // Everything goes to ~/.qagent/cws.json, outside the repository. Run it in your own terminal:
-//   node scripts/cws-auth.mjs
+//   node scripts/cws-auth.mjs [--github]
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 
 const SCOPE = 'https://www.googleapis.com/auth/chromewebstore';
@@ -18,10 +19,12 @@ const CWS_CONFIG = join(CONFIG_DIR, 'cws.json');
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const ask = async question => (await rl.question(question)).trim();
 
+const publisherId = await ask('ID do editor (Developer Dashboard > Publisher > Settings): ');
 const extensionId = await ask('ID da extensão (Developer Dashboard, 32 letras): ');
 const clientId = await ask('OAuth Client ID (termina em .apps.googleusercontent.com): ');
 const clientSecret = await ask('OAuth Client secret: ');
 rl.close();
+if (!publisherId) throw new Error('ID do editor vazio.');
 if (!/^[a-p]{32}$/.test(extensionId)) throw new Error('O ID da extensão tem 32 letras de a até p.');
 if (!clientId.endsWith('.apps.googleusercontent.com')) throw new Error('Client ID inválido.');
 if (!clientSecret) throw new Error('Client secret vazio.');
@@ -77,7 +80,24 @@ if (!response.ok || !body.refresh_token) {
 mkdirSync(CONFIG_DIR, { recursive: true });
 writeFileSync(
   CWS_CONFIG,
-  `${JSON.stringify({ extensionId, clientId, clientSecret, refreshToken: body.refresh_token }, null, 2)}\n`,
+  `${JSON.stringify({ publisherId, extensionId, clientId, clientSecret, refreshToken: body.refresh_token }, null, 2)}\n`,
   { mode: 0o600 },
 );
-console.log(`Credenciais salvas em ${CWS_CONFIG}. Agora rode: node scripts/publish-cws.mjs`);
+console.log(`Credenciais salvas em ${CWS_CONFIG}.`);
+
+if (process.argv.includes('--github')) {
+  const secrets = {
+    CWS_PUBLISHER_ID: publisherId,
+    CWS_EXTENSION_ID: extensionId,
+    CWS_CLIENT_ID: clientId,
+    CWS_CLIENT_SECRET: clientSecret,
+    CWS_REFRESH_TOKEN: body.refresh_token,
+  };
+  // Through stdin: an argument would show in the process list.
+  for (const [name, value] of Object.entries(secrets)) {
+    execFileSync('gh', ['secret', 'set', name], { input: value, stdio: ['pipe', 'inherit', 'inherit'] });
+  }
+  console.log('Segredos gravados no GitHub: as próximas versões vão para a loja sozinhas.');
+} else {
+  console.log('Agora rode: node scripts/publish-cws.mjs');
+}

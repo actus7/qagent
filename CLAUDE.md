@@ -114,6 +114,12 @@ flags (all off by default) can skip planner/navigator calls when it is confident
 There is no in-browser model: "local" means an **Ollama** provider like any other. Model failover tries the other
 configured models when one fails and announces the switch in the chat.
 
+### Releases
+
+A `vX.Y.Z` tag runs `.github/workflows/release-gate.yml`: checks, a signed GitHub release, and the Chrome Web Store
+upload. The daemon (`packages/bridge/lib/update.ts`) installs that release into `~/.qagent/extension` and asks the
+extension to reload when idle (`services/mcpBridge/selfUpdate.ts`). `update.ts` may import Node built-ins only.
+
 ### Build System
 
 - **Turbo** manages task dependencies and caching

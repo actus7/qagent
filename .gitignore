@@ -12,6 +12,7 @@
 **/dist-zip
 /dist-firefox
 /dist-installer
+/dist-release
 /.dist-chrome-parked
 
 # env
