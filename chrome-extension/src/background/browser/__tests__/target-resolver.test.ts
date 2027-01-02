@@ -114,6 +114,15 @@ describe('partial text matches', () => {
     expect(matchTargetIndexes(candidates, { text: 'tables' })).toEqual([1]);
   });
 
+  it('prefers the match a click can reach over an equal one behind a dialog, unless nth says which', () => {
+    const behind: TargetCandidate = { ...save, covered: true, ancestors: [] };
+    const inDialog: TargetCandidate = { ...save, covered: false, ancestors: [] };
+    expect(pickTargetIndex([behind, inDialog], { text: 'Save' })).toBe(1);
+    expect(pickTargetIndex([behind, inDialog], { text: 'Save', nth: 0 })).toBe(0);
+    // With no reachable match the click itself reports what is on top.
+    expect(pickTargetIndex([behind, behind], { text: 'Save' })).toBe(0);
+  });
+
   it('refuses to guess between several elements that only contain the text', () => {
     const candidates = [button('Database settings'), button('Database users')];
     expect(() => pickTargetIndex(candidates, { text: 'database' })).toThrow(/none matches it exactly/);

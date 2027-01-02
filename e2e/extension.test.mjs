@@ -106,6 +106,13 @@ const LIST_PAGE = `<!doctype html><title>List target</title><h1 id="status">idle
   };
 </script>`;
 
+// The same button in the page and in the dialog on top of it, as a console shows a reminder twice.
+const DIALOG_PAGE = `<!doctype html><title>Dialog target</title><h1 id="status">idle</h1>
+<button onclick="document.getElementById('status').textContent='page'">Later</button>
+<div id="backdrop" style="position:fixed;inset:0;background:#0008"><div style="margin:200px auto;width:200px;background:#fff">
+  <button onclick="document.getElementById('status').textContent='dialog';document.getElementById('backdrop').remove()">Later</button>
+</div></div>`;
+
 // Index of the "Go" button in the snapshot the navigator receives.
 const goButtonIndex = prompt => Number(prompt.match(/\[(\d+)\](?:\[ref=e\d+\])?<button[^>]*>Go \/>/)?.[1]);
 
@@ -272,6 +279,7 @@ describe('extension e2e', { timeout: 300_000 }, () => {
         }
         res.writeHead(200, { 'content-type': 'text/html' });
         if (req.url.startsWith('/shift')) return res.end(SHIFT_PAGE);
+        if (req.url.startsWith('/dialog')) return res.end(DIALOG_PAGE);
         if (req.url.startsWith('/list')) return res.end(LIST_PAGE);
         if (req.url.startsWith('/new-tab-link')) return res.end(LINK_PAGE);
         if (req.url.startsWith('/telemetry')) return res.end(TELEMETRY_PAGE);
@@ -1478,6 +1486,16 @@ describe('extension e2e', { timeout: 300_000 }, () => {
       setTimeout(() => controller.abort(), 500);
       await Promise.all([waiting, click]);
       assert.equal(await status.textContent(), 'Edit plan', 'the cancelled click still ran');
+    });
+
+    it('clicks the button of the dialog, not its twin behind it', async () => {
+      const target = await context.newPage();
+      await target.goto(`${baseUrl}/dialog`);
+
+      const click = await call('page_click', { target: { text: 'Later' }, tabId: await tabIdOf(target.url()) });
+
+      assert.equal(click.isError, false, click.text);
+      assert.equal(await target.locator('#status').textContent(), 'dialog');
     });
 
     it('reports a click that opens a new tab as done and continues in that tab', async () => {

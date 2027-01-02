@@ -15,6 +15,8 @@ export interface TargetCandidate {
   role?: string;
   text: string;
   visible: boolean;
+  /** Something else is on top of it, such as the backdrop of a dialog. */
+  covered?: boolean;
   /** Indexes (into the same candidate list) of candidates that contain this one. */
   ancestors: number[];
 }
@@ -95,8 +97,9 @@ export function pickTargetIndex(candidates: TargetCandidate[], spec: TargetSpec)
       );
     }
   }
-  const nth = spec.nth ?? 0;
-  const picked = matches[nth];
+  // Equal matches, as "Later" in a dialog and in the page behind it: without an nth, the one a click can reach.
+  const reachable = spec.nth === undefined ? matches.find(index => !candidates[index].covered) : undefined;
+  const picked = reachable ?? matches[spec.nth ?? 0];
   if (picked === undefined) {
     throw new Error(`No element matches ${describeTargetSpec(spec)} (${matches.length} candidates)`);
   }
@@ -161,6 +164,14 @@ export function collectTargetCandidates(selector: string | null, defaultSelector
     const style = getComputedStyle(el);
     return style.visibility !== 'hidden' && style.display !== 'none';
   };
+  // Same rule as findClickBlocker; an element outside the viewport is not covered, it can still be scrolled to.
+  const coveredOf = (el: HTMLElement): boolean => {
+    const rect = el.getBoundingClientRect();
+    const [x, y] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
+    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+    const hit = document.elementsFromPoint(x, y).find(node => node.id !== 'qagent-overlay-host');
+    return hit !== undefined && hit !== el && !el.contains(hit);
+  };
   return elements.map(el => {
     const ancestors: number[] = [];
     for (let parent = el.parentElement; parent; parent = parent.parentElement) {
@@ -172,6 +183,7 @@ export function collectTargetCandidates(selector: string | null, defaultSelector
       role: implicitRole(el),
       text: textOf(el),
       visible: visibleOf(el),
+      covered: coveredOf(el),
       ancestors,
     };
   });

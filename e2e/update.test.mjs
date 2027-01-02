@@ -20,6 +20,11 @@ function release(version) {
     const file = path.join(entry.parentPath, entry.name);
     if (entry.isFile()) files[path.relative(DIST, file).split(path.sep).join('/')] = readFileSync(file);
   }
+  // The worker says which code runs: after a swap Chrome can show the new manifest and still run the old worker.
+  const built = JSON.parse(files['manifest.json']).version;
+  const worker = files['background.iife.js'].toString('utf8').replaceAll(built, version);
+  const report = `chrome.runtime.onMessage.addListener((m, s, reply) => { if (m === 'e2e:code') reply('${version}'); });`;
+  files['background.iife.js'] = Buffer.from(`${report}\n${worker}`);
   const manifest = { ...JSON.parse(files['manifest.json']), version, version_name: `${version} local` };
   files['manifest.json'] = Buffer.from(JSON.stringify(manifest));
   const encoded = Object.entries(files).map(([name, data]) => [name, data.toString('base64')]);
@@ -61,13 +66,25 @@ it(
         publicKey: keys.publicKey,
       });
     let context;
-    try {
-      assert.equal((await update()).state, 'updated');
-      context = await chromium.launchPersistentContext('', {
+    const launch = () =>
+      chromium.launchPersistentContext(path.join(home, 'profile'), {
         channel: 'chromium',
         headless: !process.env.E2E_HEADED,
         args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`],
       });
+    const runningCode = async () => {
+      const page = await context.newPage();
+      try {
+        await page.goto(optionsUrl);
+        return await page.evaluate(() => chrome.runtime.sendMessage('e2e:code'));
+      } finally {
+        await page.close();
+      }
+    };
+    let optionsUrl;
+    try {
+      assert.equal((await update()).state, 'updated');
+      context = await launch();
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
       // As in a browser where the folder was loaded by hand: Chrome reads the folder again only in developer mode.
       const extensions = await context.newPage();
@@ -75,7 +92,8 @@ it(
       await extensions.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
       await extensions.close();
       const options = await context.newPage();
-      await options.goto(`chrome-extension://${new URL(worker.url()).host}/options/index.html`);
+      optionsUrl = `chrome-extension://${new URL(worker.url()).host}/options/index.html`;
+      await options.goto(optionsUrl);
       await options.evaluate(settings => chrome.storage.local.set({ 'mcp-bridge-settings': settings }), {
         enabled: true,
         host: '127.0.0.1',
@@ -98,7 +116,17 @@ it(
       assert.deepEqual(result, { state: 'updated', version: '0.0.2', reloaded: true });
       // The settings survive: the new version connects by itself with the same token.
       await until(async () => (await version()) === '0.0.2', 'the new version to connect');
+      assert.equal(await until(runningCode, 'the code of 0.0.2'), '0.0.2');
       assert.equal((await update()).state, 'current');
+
+      // Swapped while the browser is closed: the next start must run the new code, not the worker Chrome has cached.
+      await context.close();
+      await until(() => !bridge.isExtensionConnected(), 'the browser to be gone');
+      served = release('0.0.3');
+      assert.deepEqual(await update(), { state: 'updated', version: '0.0.3', reloaded: false });
+      context = await launch();
+      await until(async () => (await runningCode()) === '0.0.3', 'the code of 0.0.3');
+      assert.equal(await until(version, 'the connection after the restart'), '0.0.3');
     } finally {
       await context?.close();
       await bridge.stop();

@@ -2,6 +2,7 @@ import { t } from '@extension/i18n';
 import BrowserContext from './context';
 import type { BrowserPageLike } from './types';
 import { sleep } from './util';
+import { isAutomatableWebUrl } from './web-page';
 
 // A tab a click just opened has no URL until its first navigation commits.
 const TAB_COMMIT_TIMEOUT_MS = 3000;
@@ -52,7 +53,7 @@ export default class ScopedBrowserContext extends BrowserContext {
     if (!this.allowedTabs.has(tabId)) throw new Error(t('act_errors_tabNotInTask', [String(tabId)]));
     const tab = await committedTab(tabId);
     // ponytail: capability check, not a policy — the debugger cannot attach to chrome:// and similar pages
-    if (!tab.url || !/^https?:\/\//i.test(tab.url)) throw new Error(t('act_errors_tabNotAutomatable'));
+    if (!isAutomatableWebUrl(tab.url)) throw new Error(t('act_errors_tabNotAutomatable'));
   }
 
   override async getCurrentPage(): Promise<BrowserPageLike> {

@@ -16,6 +16,7 @@ import { registerScheduleListeners } from './services/scheduling/register';
 import { registerWorkflowRecording } from './services/workflowRecording';
 import { registerDownloadListeners } from './services/downloads';
 import { registerMonitorListeners } from './services/monitors';
+import { reloadStaleWorker } from './staleWorker';
 
 // Service-worker composition root. Chrome requires listeners to be registered synchronously at
 // top level, so every register* call below runs during evaluation, never inside an async callback.
@@ -26,6 +27,7 @@ registerTabListeners();
 registerDebuggerListener();
 
 logger.info('background loaded');
+reloadStaleWorker().catch(error => logger.error('Could not check for a stale worker:', error));
 logger.info('browser engine', browserEngine);
 
 registerPanelForwarders();
