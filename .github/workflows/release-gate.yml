@@ -118,23 +118,21 @@ jobs:
     env:
       CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
       CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
-      CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
-      CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
-      CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+      CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
     steps:
       - name: Skip without store credentials
-        if: env.CWS_REFRESH_TOKEN == ''
-        run: echo "::warning::Not sent to the store. Run once - node scripts/cws-auth.mjs --github"
+        if: env.CWS_SERVICE_ACCOUNT == ''
+        run: echo "::warning::Not sent to the store. The CWS_* secrets are missing (see the README)"
       - uses: actions/checkout@v4
-        if: env.CWS_REFRESH_TOKEN != ''
+        if: env.CWS_SERVICE_ACCOUNT != ''
       - uses: actions/setup-node@v4
-        if: env.CWS_REFRESH_TOKEN != ''
+        if: env.CWS_SERVICE_ACCOUNT != ''
         with:
           node-version-file: .nvmrc
       - uses: actions/download-artifact@v4
-        if: env.CWS_REFRESH_TOKEN != ''
+        if: env.CWS_SERVICE_ACCOUNT != ''
         with:
           name: release
       - name: Upload and submit for review
-        if: env.CWS_REFRESH_TOKEN != ''
+        if: env.CWS_SERVICE_ACCOUNT != ''
         run: node scripts/publish-cws.mjs

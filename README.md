@@ -165,7 +165,7 @@ git push origin main v0.3.7
 
 A tag dispara `.github/workflows/release-gate.yml`: roda todas as verificações, publica a versão no GitHub e envia o pacote para revisão na Chrome Web Store. Depois de aprovada, os navegadores atualizam sozinhos.
 
-Para o envio à loja, rode uma vez `node scripts/cws-auth.mjs --github` no seu terminal. Ele pede o ID do editor, o ID da extensão e um cliente OAuth do Google, e grava os segredos `CWS_*` no repositório. Sem eles, esse passo é pulado com um aviso. Se a tela de consentimento do Google estiver em modo de teste, a autorização vence em 7 dias: publique-a.
+O envio à loja usa uma conta de serviço do Google Cloud, sem permissão nenhuma no projeto, cadastrada no painel da loja (seção **Account**). Os segredos do repositório são `CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID` e `CWS_SERVICE_ACCOUNT` (a chave JSON). Sem eles, esse passo é pulado com um aviso. Para enviar um pacote à mão, com os mesmos dados em `~/.qagent/cws.json`: `node scripts/publish-cws.mjs pacote.zip`.
 
 ## Atualizar sem a loja
 

@@ -1,8 +1,10 @@
-// Uploads the newest dist-zip/*.zip to the Chrome Web Store and submits it for review.
-// Credentials come from ~/.qagent/cws.json (written by scripts/cws-auth.mjs) or, in CI, from the
-// environment: CWS_PUBLISHER_ID, CWS_EXTENSION_ID, CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN. Never from
-// the repo. API: https://developer.chrome.com/docs/webstore/using-api
-// Usage: node scripts/publish-cws.mjs [--upload-only]
+// Uploads a package (the newest dist-zip/*.zip unless one is named) to the Chrome Web Store and submits it for review.
+// In CI the credentials are CWS_PUBLISHER_ID, CWS_EXTENSION_ID and CWS_SERVICE_ACCOUNT (the JSON key of a service account
+// listed in the Developer Dashboard > Account). Locally they come from ~/.qagent/cws.json: { publisherId, extensionId,
+// serviceAccount }, or the OAuth client that scripts/cws-auth.mjs saves there. Never from the repo.
+// API: https://developer.chrome.com/docs/webstore/using-api
+// Usage: node scripts/publish-cws.mjs [package.zip] [--upload-only]
+import { createSign } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -15,32 +17,24 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const API = 'https://chromewebstore.googleapis.com';
 const UPLOAD_POLL_MS = 5_000;
 const UPLOAD_LIMIT_MS = 5 * 60_000;
-const REQUIRED = ['CWS_PUBLISHER_ID', 'CWS_EXTENSION_ID', 'CWS_CLIENT_ID', 'CWS_CLIENT_SECRET', 'CWS_REFRESH_TOKEN'];
+const SCOPE = 'https://www.googleapis.com/auth/chromewebstore';
 
 function credentials() {
-  if (REQUIRED.every(name => process.env[name])) {
-    return Object.fromEntries(REQUIRED.map(name => [name, process.env[name]]));
+  const { CWS_PUBLISHER_ID, CWS_EXTENSION_ID, CWS_SERVICE_ACCOUNT } = process.env;
+  if (CWS_SERVICE_ACCOUNT) {
+    return {
+      publisherId: CWS_PUBLISHER_ID,
+      extensionId: CWS_EXTENSION_ID,
+      serviceAccount: JSON.parse(CWS_SERVICE_ACCOUNT),
+    };
   }
-  if (!existsSync(CONFIG_FILE)) {
-    console.error(`No credentials: run "node scripts/cws-auth.mjs" first, or set ${REQUIRED.join(', ')}.`);
-    process.exit(1);
-  }
-  const saved = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
-  const stored = {
-    CWS_PUBLISHER_ID: saved.publisherId,
-    CWS_EXTENSION_ID: saved.extensionId,
-    CWS_CLIENT_ID: saved.clientId,
-    CWS_CLIENT_SECRET: saved.clientSecret,
-    CWS_REFRESH_TOKEN: saved.refreshToken,
-  };
-  const missing = REQUIRED.filter(name => !stored[name]);
-  if (missing.length > 0) {
-    console.error(`${CONFIG_FILE} has no ${missing.join(', ')}: run "node scripts/cws-auth.mjs" again.`);
-    process.exit(1);
-  }
-  return stored;
+  return existsSync(CONFIG_FILE) ? JSON.parse(readFileSync(CONFIG_FILE, 'utf8')) : {};
 }
-const env = credentials();
+const saved = credentials();
+if (!saved.publisherId || !saved.extensionId || !(saved.serviceAccount || saved.refreshToken)) {
+  console.error(`No store credentials in ${CONFIG_FILE} or in the environment (see the top of this script).`);
+  process.exit(1);
+}
 const isUploadOnly = process.argv.includes('--upload-only');
 
 function newestZip() {
@@ -52,17 +46,28 @@ function newestZip() {
   return zips[0].path;
 }
 
+/** The signed request a service account exchanges for an access token. */
+function serviceAccountAssertion({ client_email: iss, private_key: key }) {
+  const now = Math.floor(Date.now() / 1000);
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const claims = { iss, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600 };
+  const unsigned = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode(claims)}`;
+  return `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(key, 'base64url')}`;
+}
+
 async function accessToken() {
-  const response = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: env.CWS_CLIENT_ID,
-      client_secret: env.CWS_CLIENT_SECRET,
-      refresh_token: env.CWS_REFRESH_TOKEN,
-      grant_type: 'refresh_token',
-    }),
-  });
+  const grant = saved.serviceAccount
+    ? {
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion: serviceAccountAssertion(saved.serviceAccount),
+      }
+    : {
+        grant_type: 'refresh_token',
+        client_id: saved.clientId,
+        client_secret: saved.clientSecret,
+        refresh_token: saved.refreshToken,
+      };
+  const response = await fetch(TOKEN_URL, { method: 'POST', body: new URLSearchParams(grant) });
   const body = await response.json();
   // The error body names the OAuth error only; it never carries the secrets sent.
   if (!response.ok) throw new Error(`OAuth token request failed (${response.status}): ${body.error ?? 'unknown'}`);
@@ -80,10 +85,10 @@ async function call(method, path, token, body) {
   return json;
 }
 
-const zip = newestZip();
+const zip = process.argv.slice(2).find(arg => arg.endsWith('.zip')) ?? newestZip();
 console.log(`Uploading ${zip}`);
 const token = await accessToken();
-const item = `publishers/${encodeURIComponent(env.CWS_PUBLISHER_ID)}/items/${encodeURIComponent(env.CWS_EXTENSION_ID)}`;
+const item = `publishers/${encodeURIComponent(saved.publisherId)}/items/${encodeURIComponent(saved.extensionId)}`;
 
 const upload = await call('POST', `/upload/v2/${item}:upload`, token, readFileSync(zip));
 let state = upload.uploadState;

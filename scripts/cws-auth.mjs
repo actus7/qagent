@@ -1,13 +1,12 @@
 // One-time setup for publishing to the Chrome Web Store: asks for the extension ID and the
-// OAuth client, opens Google's consent page, and saves the refresh token it returns. With --github the same values
-// also become secrets of the repository, so the release workflow can publish (needs the gh CLI, logged in).
+// OAuth client, opens Google's consent page, and saves the refresh token it returns.
 // Everything goes to ~/.qagent/cws.json, outside the repository. Run it in your own terminal:
-//   node scripts/cws-auth.mjs [--github]
+//   node scripts/cws-auth.mjs
 import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 
 const SCOPE = 'https://www.googleapis.com/auth/chromewebstore';
@@ -84,20 +83,4 @@ writeFileSync(
   { mode: 0o600 },
 );
 console.log(`Credenciais salvas em ${CWS_CONFIG}.`);
-
-if (process.argv.includes('--github')) {
-  const secrets = {
-    CWS_PUBLISHER_ID: publisherId,
-    CWS_EXTENSION_ID: extensionId,
-    CWS_CLIENT_ID: clientId,
-    CWS_CLIENT_SECRET: clientSecret,
-    CWS_REFRESH_TOKEN: body.refresh_token,
-  };
-  // Through stdin: an argument would show in the process list.
-  for (const [name, value] of Object.entries(secrets)) {
-    execFileSync('gh', ['secret', 'set', name], { input: value, stdio: ['pipe', 'inherit', 'inherit'] });
-  }
-  console.log('Segredos gravados no GitHub: as próximas versões vão para a loja sozinhas.');
-} else {
-  console.log('Agora rode: node scripts/publish-cws.mjs');
-}
+console.log('Agora rode: node scripts/publish-cws.mjs');
